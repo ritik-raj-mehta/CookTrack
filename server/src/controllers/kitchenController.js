@@ -1,3 +1,4 @@
+import { convertQuantity, validateStockInput } from '../utils/inventory.js';
 import bcrypt from 'bcrypt';
 import Kitchen from '../models/Kitchen.js';
 import KitchenItem from '../models/KitchenItem.js';
@@ -68,32 +69,63 @@ const addItemsToKitchen = async (req, res) => {
         .json({ isSuccess: false, message: 'Kitchen not exists.' });
     }
 
-    const { productName, category, quantity, unit, storageLocation, expiryDate, notes } = body;
-    const item = new KitchenItem({
-      kitchenId,
-      productName: String(productName || '').trim(),
-      category: category ? String(category).trim() : 'Pantry Items',
-      quantity: Number(quantity) || 0,
-      unit: unit ? String(unit).trim() : 'pcs',
-      storageLocation: storageLocation ? String(storageLocation).trim() : 'Pantry',
-      expiryDate: expiryDate ? String(expiryDate).trim() : '',
-      notes: notes ? String(notes).trim() : ''
-    });
-    await item.save();
-
-    kitchen.kitchenItemIds.push(item._id);
-    kitchen.updatedAt = new Date();
-    await kitchen.save();
+    const errors = validateStockInput({ ...body, productName: body.productName ?? '' });
+    if (errors.length) return res.status(400).json({ isSuccess: false, message: errors[0] });
+    const { productName, category, quantity, unit, storageLocation, expiryDate, notes, lowStockThreshold = 2, refillTarget = 5 } = body;
+    if (Number(refillTarget) <= Number(lowStockThreshold)) return res.status(400).json({ isSuccess: false, message: 'Refill target must be greater than the low-stock threshold.' });
+    let item;
+    if (body.restockItemId) {
+      const source = await KitchenItem.findOne({ _id: body.restockItemId, kitchenId });
+      if (!source) return res.status(404).json({ isSuccess: false, message: "Original pantry item no longer exists. Add this purchase as a new pantry item instead." });
+      let amount;
+      try { amount = convertQuantity(quantity, unit || source.unit, source.unit); }
+      catch (error) { return res.status(400).json({ isSuccess: false, message: error.message }); }
+      const nextExpiry = source.quantity > 0 && source.expiryDate && expiryDate
+        ? [source.expiryDate, expiryDate].sort()[0]
+        : expiryDate || source.expiryDate;
+      item = await KitchenItem.findOneAndUpdate(
+        { _id: source._id, kitchenId, __v: source.__v },
+        {
+          $inc: { quantity: amount, __v: 1 },
+          $set: {
+            productName: productName.trim(),
+            category: category || source.category,
+            expiryDate: nextExpiry,
+            storageLocation: storageLocation || source.storageLocation,
+            notes: notes || source.notes
+          }
+        },
+        { new: true, runValidators: true }
+      );
+      if (!item) return res.status(409).json({ isSuccess: false, message: "The pantry item changed. Please try again." });
+    } else {
+      item = new KitchenItem({
+        kitchenId,
+        productName: String(productName || '').trim(),
+        category: category ? String(category).trim() : 'Pantry Items',
+        quantity: Number(quantity) || 0,
+        lowStockThreshold: Number(lowStockThreshold),
+        refillTarget: Number(refillTarget),
+        unit: unit ? String(unit).trim() : 'pcs',
+        storageLocation: storageLocation ? String(storageLocation).trim() : 'Pantry',
+        expiryDate: expiryDate ? String(expiryDate).trim() : '',
+        notes: notes ? String(notes).trim() : ''
+      });
+      await item.save();
+      kitchen.kitchenItemIds.push(item._id);
+      kitchen.updatedAt = new Date();
+      await kitchen.save();
+    }
 
     // Log restocked event asynchronously
     ItemLog.create({
       kitchenId,
-      userId: req.user?.id || null,
+      userId: req.user?.Id || req.user?.id || null,
       userName: req.user?.userName || 'Crew Member',
       itemId: item._id,
       productName: item.productName,
       category: item.category,
-      quantity: item.quantity,
+      quantity: body.restockItemId ? convertQuantity(quantity, unit || item.unit, item.unit) : item.quantity,
       unit: item.unit,
       action: 'restocked',
       notes: 'Restocked into Pantry'
@@ -101,7 +133,8 @@ const addItemsToKitchen = async (req, res) => {
 
     return res.json({
       isSuccess: true,
-      message: 'Item added successfully.'
+      message: body.restockItemId ? 'Pantry stock replenished. Refill settings preserved.' : 'Item added successfully.',
+      data: item
     });
   } catch (err) {
     console.error(err);
@@ -125,7 +158,9 @@ const addShoppingItemsToKitchen = async (req, res) => {
       });
     }
 
-    const { name, neededQuantity, unit, notes } = body;
+    const { name, neededQuantity = 1, unit, notes, pantryItemId } = body;
+    if (!Number.isFinite(Number(neededQuantity)) || Number(neededQuantity) <= 0 || Number(neededQuantity) > 1e9) return res.status(400).json({ isSuccess: false, message: "Purchase quantity must be greater than zero." });
+    if (pantryItemId && !await KitchenItem.exists({ _id: pantryItemId, kitchenId })) return res.status(404).json({ isSuccess: false, message: "Pantry item not found." });
     const cleanName = String(name || '').trim();
     if (!cleanName) {
       return res.status(400).json({
@@ -139,12 +174,14 @@ const addShoppingItemsToKitchen = async (req, res) => {
     const existing = await ShoppingItem.findOne({
       kitchenId,
       name: { $regex: new RegExp(`^${escapedName}$`, 'i') },
-      isBought: false
+      isBought: false,
+      unit: unit ? String(unit).trim() : 'pcs'
     });
 
     if (existing) {
       existing.neededQuantity = (existing.neededQuantity || 1) + (Number(neededQuantity) || 1);
       if (notes && !existing.notes) existing.notes = notes;
+      if (pantryItemId && !existing.pantryItemId) existing.pantryItemId = pantryItemId;
       existing.updatedAt = new Date();
       await existing.save();
 
@@ -159,6 +196,7 @@ const addShoppingItemsToKitchen = async (req, res) => {
     const shopItem = new ShoppingItem({
       kitchenId,
       name: cleanName,
+      pantryItemId: pantryItemId || null,
       neededQuantity: Number(neededQuantity) || 1,
       unit: unit ? String(unit).trim() : 'pcs',
       notes: notes ? String(notes).trim() : '',
@@ -290,7 +328,8 @@ const deleteKitchenItem = async (req, res) => {
     }
 
     // remove item document
-    await KitchenItem.findByIdAndDelete(itemId);
+    const deleted = await KitchenItem.findOneAndDelete({ _id: itemId, kitchenId });
+    if (!deleted) return res.status(404).json({ isSuccess: false, message: 'Kitchen item not found.' });
 
     // remove from array
     kitchen.kitchenItemIds = kitchen.kitchenItemIds.filter(
@@ -315,7 +354,9 @@ const deleteKitchenItem = async (req, res) => {
 
 const updateKitchenItem = async (req, res) => {
   const { kitchenId, itemId } = req.params;
-  const updates = req.body;
+  const updates = req.body || {};
+  const errors = validateStockInput(updates);
+  if (errors.length) return res.status(400).json({ isSuccess: false, message: errors[0] });
 
   try {
     const item = await KitchenItem.findOne({ _id: itemId, kitchenId: kitchenId });
@@ -326,6 +367,11 @@ const updateKitchenItem = async (req, res) => {
       });
     }
 
+    const threshold = Number(updates.lowStockThreshold ?? item.lowStockThreshold ?? 2);
+    const target = Number(updates.refillTarget ?? item.refillTarget ?? 5);
+    if (target <= threshold) return res.status(400).json({ isSuccess: false, message: 'Refill target must be greater than the low-stock threshold.' });
+    item.lowStockThreshold = threshold;
+    item.refillTarget = target;
     if (updates.productName !== undefined) item.productName = updates.productName;
     if (updates.category !== undefined) item.category = updates.category;
     if (updates.quantity !== undefined) item.quantity = Number(updates.quantity);
@@ -406,6 +452,8 @@ const deleteShoppingItem = async (req, res) => {
   const { kitchenId, itemId } = req.params;
 
   try {
+    const deleted = await ShoppingItem.findOneAndDelete({ _id: itemId, kitchenId });
+    if (!deleted) return res.status(404).json({ isSuccess: false, message: 'Shopping item not found.' });
     const kitchen = await Kitchen.findOne({ kitchenId: kitchenId });
     if (kitchen) {
       kitchen.kitchenShoppingItemIds = kitchen.kitchenShoppingItemIds.filter(
@@ -415,7 +463,7 @@ const deleteShoppingItem = async (req, res) => {
       await kitchen.save();
     }
 
-    await ShoppingItem.findByIdAndDelete(itemId);
+
 
     return res.json({
       isSuccess: true,
@@ -454,7 +502,11 @@ const updateShoppingItem = async (req, res) => {
       }
       item.name = trimmed;
     }
-    if (updates.neededQuantity !== undefined) item.neededQuantity = Number(updates.neededQuantity) || 1;
+    if (updates.neededQuantity !== undefined) {
+      const amount = Number(updates.neededQuantity);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1e9) return res.status(400).json({ isSuccess: false, message: "Purchase quantity must be greater than zero." });
+      item.neededQuantity = amount;
+    }
     if (updates.unit !== undefined) item.unit = String(updates.unit).trim();
     if (updates.notes !== undefined) item.notes = String(updates.notes).trim();
 
@@ -972,79 +1024,35 @@ const getKitchenAnalytics = async (req, res) => {
 
 const logItemAction = async (req, res) => {
   const { kitchenId, itemId } = req.params;
-  const { action, quantityUsed = 1, estimatedCost = 150, notes = '' } = req.body;
-
-  if (!['consumed', 'wasted'].includes(action)) {
-    return res.status(400).json({
-      isSuccess: false,
-      message: "Action must be either 'consumed' or 'wasted'."
-    });
-  }
-
+  const { action, quantityUsed = 1, unit, estimatedCost = 150, notes = '' } = req.body || {};
+  if (!['consumed', 'wasted'].includes(action)) return res.status(400).json({ isSuccess: false, message: "Action must be either 'consumed' or 'wasted'." });
   try {
     const item = await KitchenItem.findOne({ _id: itemId, kitchenId });
-    if (!item) {
-      return res.status(404).json({
-        isSuccess: false,
-        message: 'Kitchen item not found.'
-      });
+    if (!item) return res.status(404).json({ isSuccess: false, message: 'Kitchen item not found.' });
+    let amount;
+    try { amount = convertQuantity(quantityUsed, unit || item.unit, item.unit); }
+    catch (error) { return res.status(400).json({ isSuccess: false, message: error.message }); }
+    const cost = Number(estimatedCost);
+    if (!Number.isFinite(cost) || cost < 0 || cost > 1e9 || typeof notes !== 'string' || notes.length > 1000) return res.status(400).json({ isSuccess: false, message: 'Enter a valid cost and notes under 1,000 characters.' });
+    // Compare the quantity and version together: simultaneous edits cannot overwrite stock.
+    const updated = await KitchenItem.findOneAndUpdate(
+      { _id: itemId, kitchenId, quantity: { $gte: amount }, __v: item.__v },
+      [{ $set: { quantity: { $round: [{ $subtract: ['$quantity', amount] }, 6] }, __v: { $add: [{ $ifNull: ['$__v', 0] }, 1] }, updatedAt: '$$NOW' } }],
+      { new: true }
+    );
+    if (!updated) return res.status(409).json({ isSuccess: false, message: 'Not enough stock, or this item changed. Refresh and try again.' });
+    let log;
+    try {
+      log = await ItemLog.create({ kitchenId, userId: req.user?.Id || req.user?.id || null, userName: req.user?.userName || 'Crew Member', itemId: item._id, productName: item.productName, category: item.category || 'Pantry Items', quantity: amount, unit: item.unit, action, estimatedCost: cost, notes });
+    } catch (error) {
+      // Restore the reserved quantity if recording the event fails.
+      await KitchenItem.updateOne({ _id: itemId, kitchenId }, { $inc: { quantity: amount, __v: 1 } });
+      throw error;
     }
-
-    const qtyToDeduct = Math.max(1, Number(quantityUsed) || 1);
-    const remainingQty = Math.max(0, (Number(item.quantity) || 1) - qtyToDeduct);
-
-    // Log the activity
-    const newLog = await ItemLog.create({
-      kitchenId,
-      userId: req.user?.id || null,
-      userName: req.user?.userName || 'Crew Member',
-      itemId: item._id,
-      productName: item.productName,
-      category: item.category || 'Pantry Items',
-      quantity: qtyToDeduct,
-      unit: item.unit || 'Pieces',
-      action,
-      estimatedCost: Number(estimatedCost) || 150,
-      notes: notes || `Item marked as ${action}`
-    });
-
-    if (remainingQty <= 0) {
-      await KitchenItem.findByIdAndDelete(itemId);
-      await Kitchen.findOneAndUpdate(
-        { kitchenId },
-        {
-          $pull: { kitchenItemIds: item._id },
-          $set: { updatedAt: new Date() }
-        }
-      );
-
-      return res.status(200).json({
-        isSuccess: true,
-        message: `Marked "${item.productName}" as ${action}. Item finished!`,
-        action,
-        remainingQuantity: 0,
-        itemRemoved: true,
-        log: newLog
-      });
-    } else {
-      item.quantity = remainingQty;
-      await item.save();
-
-      return res.status(200).json({
-        isSuccess: true,
-        message: `Marked ${qtyToDeduct} ${item.unit} of "${item.productName}" as ${action}. (${remainingQty} left)`,
-        action,
-        remainingQuantity: remainingQty,
-        itemRemoved: false,
-        log: newLog
-      });
-    }
+    return res.json({ isSuccess: true, message: `Recorded ${amount} ${item.unit} as ${action}.`, remainingQuantity: updated.quantity, itemRemoved: false, data: updated, log });
   } catch (err) {
-    console.error('Log Item Action Error:', err);
-    return res.status(500).json({
-      isSuccess: false,
-      message: 'Failed to record action: ' + err.message
-    });
+    console.error('Log item action:', err);
+    return res.status(500).json({ isSuccess: false, message: 'Unable to record usage. Please try again.' });
   }
 };
 

@@ -5,6 +5,8 @@ export type ProductTypes = {
   notes: string;
   productName: string;
   quantity: number;
+  lowStockThreshold?: number;
+  refillTarget?: number;
   storageLocation: string;
   unit: string;
   productId?: string;
@@ -14,6 +16,8 @@ export type KitchenItem = {
   _id: string;
   productName: string;
   quantity: number;
+  lowStockThreshold?: number;
+  refillTarget?: number;
   unit: string;
   category: string;
   createdAt: string;   // ISO date
@@ -24,10 +28,13 @@ export type KitchenItem = {
 };
 
 export type ItemsTypes = {
+  restockItemId?: string;
   _id?: string;
   productName: string;
   category: string;
   quantity: number;
+  lowStockThreshold?: number;
+  refillTarget?: number;
   unit: string;
   storageLocation: string;
   expiryDate: string;
@@ -45,6 +52,7 @@ export type KitchenMember = {
 };
 
 export type ShoppingItemInput = {
+  pantryItemId?: string;
   name: string;
   neededQuantity: number;
   unit: string;
@@ -52,6 +60,7 @@ export type ShoppingItemInput = {
 };
 
 export type ShoppingItem = {
+  pantryItemId?: string;
   _id: string;
   kitchenId?: string;
   name: string;

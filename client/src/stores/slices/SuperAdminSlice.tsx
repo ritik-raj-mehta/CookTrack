@@ -1,3 +1,4 @@
+import type { KitchenData, KitchenItem, KitchenMember, ShoppingItem } from "../../types/KitchenTypes";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import apiClient from "../../services/api";
 import { AxiosError } from "axios";
@@ -84,10 +85,10 @@ interface SuperAdminState {
   logs: AuditLog[];
   logsTotal: number;
   inspectedKitchen: {
-    kitchen: any;
-    items: any[];
-    shoppingItems: any[];
-    logs: any[];
+    kitchen: KitchenData & { kitchenAdminId?: KitchenMember; kitchenMembersIds?: KitchenMember[]; createdAt?: string };
+    items: KitchenItem[];
+    shoppingItems: ShoppingItem[];
+    logs: AuditLog[];
   } | null;
   loading: boolean;
   inspectLoading: boolean;

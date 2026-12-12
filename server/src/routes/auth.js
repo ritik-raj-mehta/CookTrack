@@ -24,6 +24,8 @@ router.post('/refresh-token', authCtrl.refreshAccessToken);
 
 // Get logged-in user's profile
 router.get('/me', authMiddleware, authCtrl.getMe);
+router.get('/expiry-reminders', authMiddleware, authCtrl.getExpiryReminders);
+router.put('/expiry-reminders', authMiddleware, authCtrl.updateExpiryReminders);
 
 // Logout user
 router.post('/logout', authCtrl.logout);

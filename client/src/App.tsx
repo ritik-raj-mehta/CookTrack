@@ -8,7 +8,8 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import SuperAdminRoute from "./components/SuperAdminRoute";
 import NavBar from "./components/NavBar";
 import GlobalAnnouncement from "./components/GlobalAnnouncement";
-import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
+import { useTheme } from "./contexts/ThemeContext";
+import { ThemeProvider } from "./contexts/ThemeProvider";
 
 // Lazy-loaded route pages for code-splitting and faster initial page loads
 const Home = lazy(() => import("./pages/Home"));

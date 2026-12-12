@@ -14,7 +14,6 @@ import {
   FiTrash2,
   FiX,
 } from "react-icons/fi";
-import { jsPDF } from "jspdf";
 import ThemeToggle from "../components/ThemeToggle";
 import type { AppDispatch, RootState } from "../stores/store";
 import {
@@ -41,6 +40,7 @@ const AddItemsToShoppingCart = () => {
     (state: RootState) => state.kitchen
   );
 
+  const [exporting, setExporting] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState<"all" | "pending" | "bought">("all");
@@ -77,12 +77,13 @@ const AddItemsToShoppingCart = () => {
     notes: "",
   });
   const [isRestocking, setIsRestocking] = useState(false);
+  const [restockError, setRestockError] = useState<string | null>(null);
 
   // Helper: Compute future date for expiry presets
   const getFutureDate = (daysAhead: number) => {
     const d = new Date();
     d.setDate(d.getDate() + daysAhead);
-    return d.toISOString().slice(0, 10);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   };
 
   // Helper: Guess food category and storage location from product title
@@ -110,6 +111,7 @@ const AddItemsToShoppingCart = () => {
   };
 
   const openRestockModal = (item: ShoppingItem) => {
+    setRestockError(null);
     const { category, location } = guessCategoryAndLocation(item.name);
     setRestockModal({
       isOpen: true,
@@ -119,20 +121,26 @@ const AddItemsToShoppingCart = () => {
       quantity: item.neededQuantity || 1,
       unit: item.unit || "Pieces",
       storageLocation: location,
-      expiryDate: getFutureDate(7), // Default +7 days
+      expiryDate: "",
       notes: item.notes || "",
     });
   };
 
   const handleRestockSubmit = async (removeFromList: boolean) => {
-    if (!restockModal.productName.trim()) return;
+    if (isRestocking) return;
+    if (!restockModal.productName.trim() || !Number.isFinite(restockModal.quantity) || restockModal.quantity <= 0 || !restockModal.expiryDate) {
+      setRestockError('Enter a product name, a positive quantity, and the expiry date from the product.');
+      return;
+    }
+    setRestockError(null);
     setIsRestocking(true);
     try {
       await dispatch(
         addKitchenItems({
           productName: restockModal.productName.trim(),
+          restockItemId: restockModal.item?.pantryItemId,
           category: restockModal.category,
-          quantity: Number(restockModal.quantity) || 1,
+          quantity: Number(restockModal.quantity),
           unit: restockModal.unit,
           storageLocation: restockModal.storageLocation,
           expiryDate: restockModal.expiryDate,
@@ -140,8 +148,14 @@ const AddItemsToShoppingCart = () => {
         })
       ).unwrap();
 
+      // Close after the stock write succeeds so a list-cleanup error cannot invite a second restock.
+      setRestockModal((previous) => ({ ...previous, isOpen: false }));
       if (removeFromList && restockModal.item?._id) {
-        await dispatch(deleteShoppingItem(restockModal.item._id));
+        try { await dispatch(deleteShoppingItem(restockModal.item._id)).unwrap(); }
+        catch {
+          setFormError('Pantry stock was updated, but the shopping entry could not be removed. Remove it manually; do not restock it again.');
+          return;
+        }
         setFormSuccess(
           `Restocked "${restockModal.productName}" into pantry inventory and cleared from market list!`
         );
@@ -155,7 +169,7 @@ const AddItemsToShoppingCart = () => {
       setTimeout(() => setFormSuccess(null), 4000);
     } catch (err) {
       console.error("Failed to restock item to pantry:", err);
-      setFormError("Failed to add product to pantry inventory.");
+      setRestockError(typeof err === "string" ? err : "Unable to restock. Please try again.");
     } finally {
       setIsRestocking(false);
     }
@@ -292,7 +306,12 @@ const AddItemsToShoppingCart = () => {
   // Toggle item bought status
   const handleToggleBought = async (itemId: string) => {
     const targetItem = shoppingItems.find((i) => i._id === itemId);
-    await dispatch(toggleShoppingItemBought(itemId));
+    try {
+      await dispatch(toggleShoppingItemBought(itemId)).unwrap();
+    } catch (failure) {
+      setFormError(typeof failure === "string" ? failure : "Could not update purchase status.");
+      return;
+    }
 
     // If item was previously pending, it is now marked as BOUGHT -> Trigger Restock Prompt!
     if (targetItem && !targetItem.isBought) {
@@ -350,165 +369,14 @@ const AddItemsToShoppingCart = () => {
     return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   };
 
-  // Generate and download PDF
-  const handleDownloadPDF = () => {
-    if (shoppingItems.length === 0) {
-      alert("Your market list is empty. Add some items first before downloading!");
-      return;
-    }
-
-    const doc = new jsPDF({
-      orientation: "portrait",
-      unit: "mm",
-      format: "a4",
-    });
-
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 14;
-
-    // Header banner
-    doc.setFillColor(34, 197, 94); // emerald-500
-    doc.rect(0, 0, pageWidth, 26, "F");
-
-    // Title
-    doc.setTextColor(255, 255, 255);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(18);
-    doc.text("CookTrack - Market List", margin, 17);
-
-    // Generation Date
-    const today = new Date().toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-    doc.setFontSize(9);
-    doc.setFont("helvetica", "normal");
-    doc.text(`Date: ${today}`, pageWidth - margin - 45, 17);
-
-    // Kitchen Details
-    doc.setTextColor(31, 41, 55);
-    doc.setFontSize(12);
-    doc.setFont("helvetica", "bold");
-    const kitchenName = kitchenData?.kitchenName || "My Kitchen";
-    doc.text(`Kitchen: ${kitchenName}`, margin, 36);
-
-    // Summary stats
-    doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(107, 114, 128);
-    doc.text(
-      `Total: ${totalCount} items   |   To Buy: ${pendingCount}   |   Purchased: ${boughtCount}`,
-      margin,
-      43
-    );
-
-    // Table Header
-    let y = 52;
-    doc.setFillColor(243, 244, 246);
-    doc.rect(margin, y - 5, pageWidth - margin * 2, 9, "F");
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(17, 24, 39);
-
-    const colStatus = margin + 3;
-    const colName = margin + 28;
-    const colQty = margin + 95;
-    const colNotes = margin + 130;
-
-    doc.text("Status", colStatus, y + 1);
-    doc.text("Item Name", colName, y + 1);
-    doc.text("Quantity", colQty, y + 1);
-    doc.text("Notes", colNotes, y + 1);
-
-    y += 8;
-
-    // Table Rows
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-
-    shoppingItems.forEach((item, index) => {
-      // Check page break
-      if (y > pageHeight - 20) {
-        doc.addPage();
-        y = 20;
-
-        // Re-draw table header on new page
-        doc.setFillColor(243, 244, 246);
-        doc.rect(margin, y - 5, pageWidth - margin * 2, 9, "F");
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(10);
-        doc.setTextColor(17, 24, 39);
-        doc.text("Status", colStatus, y + 1);
-        doc.text("Item Name", colName, y + 1);
-        doc.text("Quantity", colQty, y + 1);
-        doc.text("Notes", colNotes, y + 1);
-        y += 8;
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
-      }
-
-      const nameLines = doc.splitTextToSize(item.name || "-", 62);
-      const notesLines = doc.splitTextToSize(item.notes || "-", 48);
-      const rowLines = Math.max(nameLines.length, notesLines.length, 1);
-      const rowHeight = rowLines * 5 + 4;
-
-      // Alternating row background
-      if (index % 2 === 1) {
-        doc.setFillColor(249, 250, 251);
-        doc.rect(margin, y - 4, pageWidth - margin * 2, rowHeight, "F");
-      }
-
-      // Checkbox / Status
-      if (item.isBought) {
-        doc.setTextColor(34, 197, 94);
-        doc.text("[x] Bought", colStatus, y);
-      } else {
-        doc.setTextColor(234, 88, 12);
-        doc.text("[ ] To Buy", colStatus, y);
-      }
-
-      // Name
-      if (item.isBought) {
-        doc.setTextColor(156, 163, 175);
-      } else {
-        doc.setTextColor(17, 24, 39);
-      }
-      doc.text(nameLines, colName, y);
-
-      // Quantity
-      doc.setTextColor(55, 65, 81);
-      doc.text(`${item.neededQuantity || 1} ${item.unit || "Pieces"}`, colQty, y);
-
-      // Notes
-      doc.setTextColor(item.notes ? 75 : 180, item.notes ? 85 : 180, item.notes ? 99 : 180);
-      doc.text(notesLines, colNotes, y);
-
-      // Divider line
-      doc.setDrawColor(229, 231, 235);
-      doc.line(margin, y + rowHeight - 4, pageWidth - margin, y + rowHeight - 4);
-
-      y += rowHeight;
-    });
-
-    // Page numbering
-    const totalPages = (doc as any).internal.getNumberOfPages();
-    for (let i = 1; i <= totalPages; i++) {
-      doc.setPage(i);
-      doc.setFontSize(8);
-      doc.setTextColor(156, 163, 175);
-      doc.text(
-        `Generated by CookTrack - Page ${i} of ${totalPages}`,
-        pageWidth / 2,
-        pageHeight - 8,
-        { align: "center" }
-      );
-    }
-
-    const safeKitchen = (kitchenData?.kitchenName || "Kitchen").replace(/[^a-zA-Z0-9]/g, "_");
-    doc.save(`${safeKitchen}_Market_List_${new Date().toISOString().slice(0, 10)}.pdf`);
+  const handleDownloadPDF = async () => {
+    if (exporting || shoppingItems.length === 0) return;
+    setExporting(true);
+    try {
+      const { downloadShoppingPdf } = await import('../utils/shoppingPdf');
+      downloadShoppingPdf(shoppingItems, kitchenData?.kitchenName || 'My Kitchen');
+    } catch { setFormError('Unable to generate your PDF. Please try again.'); }
+    finally { setExporting(false); }
   };
 
   return (
@@ -537,6 +405,7 @@ const AddItemsToShoppingCart = () => {
           <button
             type="button"
             onClick={handleDownloadPDF}
+            disabled={exporting || shoppingItems.length === 0}
             className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 hover:border-gray-400 dark:hover:border-slate-600 active:scale-95 text-gray-700 dark:text-slate-200 hover:text-black dark:hover:text-white py-2.5 px-3 sm:px-4 rounded-xl font-semibold text-xs sm:text-sm shadow-2xs transition cursor-pointer"
             title="Download Market List as PDF"
           >
@@ -666,7 +535,8 @@ const AddItemsToShoppingCart = () => {
                     type="number"
                     id="neededQuantity"
                     name="neededQuantity"
-                    min="1"
+                    min="0.000001"
+                    step="any"
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-green-600 focus:bg-white dark:focus:bg-slate-800 transition"
                     placeholder="Quantity"
                     onChange={handleInputChange}
@@ -956,6 +826,8 @@ const AddItemsToShoppingCart = () => {
 
             {/* Modal Form */}
             <form onSubmit={(e) => { e.preventDefault(); handleRestockSubmit(true); }} className="space-y-4">
+              {restockError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{restockError}</p>}
+              {restockModal.item?.pantryItemId && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">This purchase will replenish its original pantry entry and keep your refill settings. If stock remains, the earlier expiry is kept.<button type="button" onClick={() => setRestockModal(previous => ({ ...previous, item: previous.item ? { ...previous.item, pantryItemId: undefined } : null }))} className="mt-2 block min-h-11 font-bold underline underline-offset-2">Create a separate entry instead</button></div>}
               {/* Product Name & Category */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="flex flex-col space-y-1">
@@ -991,15 +863,16 @@ const AddItemsToShoppingCart = () => {
               </div>
 
               {/* Quantity, Unit & Storage Location */}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="flex flex-col space-y-1">
                   <label className="text-xs font-semibold text-gray-700 dark:text-slate-300">Quantity</label>
                   <input
                     type="number"
-                    min="1"
+                    min="0.000001"
+                    step="any"
                     required
                     value={restockModal.quantity}
-                    onChange={(e) => setRestockModal((p) => ({ ...p, quantity: Number(e.target.value) || 1 }))}
+                    onChange={(e) => setRestockModal((p) => ({ ...p, quantity: Number(e.target.value) }))}
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-emerald-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   />
                 </div>
@@ -1177,7 +1050,8 @@ const AddItemsToShoppingCart = () => {
                   <label className="text-xs font-semibold text-gray-700 dark:text-slate-300">Needed Quantity</label>
                   <input
                     type="number"
-                    min="1"
+                    min="0.000001"
+                    step="any"
                     required
                     value={editModal.neededQuantity}
                     onChange={(e) => setEditModal((p) => ({ ...p, neededQuantity: Number(e.target.value) || 1 }))}

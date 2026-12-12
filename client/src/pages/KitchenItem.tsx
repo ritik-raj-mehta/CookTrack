@@ -1,18 +1,20 @@
+import { Modal } from "antd";
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { CiFilter, CiSearch } from "react-icons/ci";
-import { FiCodesandbox, FiEdit3, FiX } from "react-icons/fi";
+import { FiCodesandbox } from "react-icons/fi";
 import type { AppDispatch, RootState } from "../stores/store";
 import {
   addItemsToShoppingCart,
-  deleteKitchenItem,
   fetchAllKitchenItemsByKitchenId,
   fetchShoppingItems,
-  logItemAction,
   updateKitchenItem,
 } from "../stores/slices/KitchenSlice";
 import ItemCard from "../components/ItemCard";
+import UseItemModal from "../components/UseItemModal";
+import StockSettingsFields from "../components/StockSettingsFields";
+import { refillQuantity } from "../utils/inventory";
 import ThemeToggle from "../components/ThemeToggle";
 import type { ItemsTypes } from "../types/KitchenTypes";
 
@@ -32,7 +34,8 @@ const KitchenItem = () => {
       await dispatch(
         addItemsToShoppingCart({
           name: item.productName,
-          neededQuantity: 1,
+          pantryItemId: item._id,
+          neededQuantity: refillQuantity(item),
           unit: item.unit || "Pieces",
           notes: `Restock needed for ${item.productName} (${item.category || "Pantry"})`,
         })
@@ -41,12 +44,12 @@ const KitchenItem = () => {
       setTimeout(() => setShoppingNotification(null), 3500);
     } catch (err) {
       console.error("Failed to add to shopping list:", err);
+      throw err;
     }
   };
 
   // Delete Confirmation Popup State
   const [itemToDelete, setItemToDelete] = useState<ItemsTypes | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // Edit Item Popup State
   const [itemToEdit, setItemToEdit] = useState<ItemsTypes | null>(null);
@@ -74,46 +77,6 @@ const KitchenItem = () => {
     setItemToDelete(item);
   };
 
-  // Confirm Delete Action (Silently removes item without logging)
-  const handleConfirmDelete = async () => {
-    if (!itemToDelete?._id) return;
-    setIsDeleting(true);
-    try {
-      await dispatch(deleteKitchenItem(itemToDelete._id)).unwrap();
-      setItemToDelete(null);
-    } catch (err) {
-      console.error("Failed to delete item:", err);
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
-  // Handle logging item as consumed or wasted
-  const handleLogConsumption = async (action: "consumed" | "wasted") => {
-    if (!itemToDelete?._id) return;
-    setIsDeleting(true);
-    try {
-      await dispatch(
-        logItemAction({
-          itemId: itemToDelete._id,
-          action,
-          quantityUsed: itemToDelete.quantity || 1,
-        })
-      ).unwrap();
-      setShoppingNotification(
-        action === "consumed"
-          ? `🍽️ Logged "${itemToDelete.productName}" as consumed! Savings tracked.`
-          : `🗑️ Logged "${itemToDelete.productName}" as spoiled to help reduce future waste.`
-      );
-      setTimeout(() => setShoppingNotification(null), 4000);
-      setItemToDelete(null);
-    } catch (err) {
-      console.error("Failed to log action:", err);
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
   // Handle Edit Trigger (Opens Edit Popup)
   const handleEditTrigger = (item: ItemsTypes) => {
     setItemToEdit(item);
@@ -126,6 +89,8 @@ const KitchenItem = () => {
       storageLocation: item.storageLocation || "Pantry",
       expiryDate: item.expiryDate || "",
       notes: item.notes || "",
+      lowStockThreshold: item.lowStockThreshold ?? 2,
+      refillTarget: item.refillTarget ?? 5,
     });
     setEditError(null);
   };
@@ -137,7 +102,7 @@ const KitchenItem = () => {
     const { name, value } = e.target;
     setEditFormData((prev) => ({
       ...prev,
-      [name]: name === "quantity" ? (value === "" ? 0 : Number(value)) : value,
+      [name]: ["quantity", "lowStockThreshold", "refillTarget"].includes(name) ? (value === "" ? 0 : Number(value)) : value,
     }));
   };
 
@@ -323,117 +288,14 @@ const KitchenItem = () => {
       {/* ========================================================================= */}
       {/* FINISH / CONSUME OR REMOVE MODAL                                          */}
       {/* ========================================================================= */}
-      {itemToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 animate-fadeIn overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-gray-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto my-auto transition-colors">
-            <div className="flex justify-between items-center border-b border-gray-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 rounded-xl flex items-center justify-center text-xl shadow-xs">
-                  🍽️
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 dark:text-white">Finish or Remove Item</h3>
-                  <p className="text-xs text-gray-500 dark:text-slate-400">Track food usage for kitchen insights</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setItemToDelete(null)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 text-xl cursor-pointer p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition"
-              >
-                <FiX />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/80 border border-gray-200/80 dark:border-slate-700 rounded-xl p-3.5 text-xs text-gray-700 dark:text-slate-300">
-              <p>
-                How was <strong className="text-gray-900 dark:text-white font-semibold">"{itemToDelete.productName}"</strong>{" "}
-                ({itemToDelete.quantity} {itemToDelete.unit}) used?
-              </p>
-            </div>
-
-            <div className="space-y-2.5">
-              {/* Option 1: Consumed */}
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={() => handleLogConsumption("consumed")}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm flex items-center justify-between shadow-xs transition hover-lift cursor-pointer disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2">
-                  <span>🍽️</span>
-                  <span>Used Up / Consumed</span>
-                </span>
-                <span className="text-[11px] font-normal bg-emerald-600/60 px-2 py-0.5 rounded-md">
-                  +Savings &amp; Eco Score
-                </span>
-              </button>
-
-              {/* Option 2: Spoiled / Wasted */}
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={() => handleLogConsumption("wasted")}
-                className="w-full py-3 px-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-900 dark:text-amber-300 border border-amber-200/90 dark:border-amber-800/60 font-bold text-xs sm:text-sm flex items-center justify-between transition hover-lift cursor-pointer disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2">
-                  <span>🗑️</span>
-                  <span>Expired / Spoiled</span>
-                </span>
-                <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                  Track food waste
-                </span>
-              </button>
-
-              {/* Option 3: Delete silently */}
-              <div className="pt-2 flex items-center justify-between">
-                <button
-                  type="button"
-                  disabled={isDeleting}
-                  onClick={handleConfirmDelete}
-                  className="text-xs text-gray-400 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 font-semibold transition cursor-pointer"
-                >
-                  Just remove without logging
-                </button>
-                <button
-                  type="button"
-                  disabled={isDeleting}
-                  onClick={() => setItemToDelete(null)}
-                  className="text-xs text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-white font-bold transition cursor-pointer px-3 py-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {itemToDelete && <UseItemModal key={itemToDelete._id} item={itemToDelete} allowDelete onClose={() => setItemToDelete(null)} />}
 
       {/* ========================================================================= */}
       {/* EDIT ITEM POPUP MODAL                                                     */}
       {/* ========================================================================= */}
       {itemToEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto animate-fadeIn">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 border border-gray-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto my-auto transition-colors">
-            <div className="flex justify-between items-center pb-3 border-b border-gray-100 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 p-2 rounded-lg text-lg">
-                  <FiEdit3 />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-gray-900 dark:text-white">Edit Kitchen Item</h3>
-                  <p className="text-xs text-gray-500 dark:text-slate-400">Update product information</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setItemToEdit(null)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 text-xl cursor-pointer p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800"
-              >
-                <FiX />
-              </button>
-            </div>
-
+        <Modal open title="Edit pantry item" onCancel={() => { if (!isUpdating) setItemToEdit(null); }} footer={null} centered width={540} closable={!isUpdating} keyboard={!isUpdating} maskClosable={!isUpdating} styles={{ body: { maxHeight: '75dvh', overflowY: 'auto' } }}>
+          <div className="space-y-4 pt-3">
             {editError && (
               <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-sm px-4 py-2.5 rounded-lg">
                 {editError}
@@ -499,7 +361,11 @@ const KitchenItem = () => {
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-green-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   >
                     <option value="Pantry">Pantry</option>
+                    <option value="Refrigerator">Refrigerator</option>
                     <option value="Fridge">Fridge</option>
+                    <option value="Counter">Counter</option>
+                    <option value="Cupboard">Cupboard</option>
+                    <option value="Wine Rack">Wine Rack</option>
                     <option value="Freezer">Freezer</option>
                     <option value="Spice Rack">Spice Rack</option>
                     <option value="Kitchen Cabinet">Kitchen Cabinet</option>
@@ -507,6 +373,8 @@ const KitchenItem = () => {
                   </select>
                 </div>
               </div>
+
+              <StockSettingsFields threshold={editFormData.lowStockThreshold ?? 2} target={editFormData.refillTarget ?? 5} unit={editFormData.unit} onChange={(field, value) => setEditFormData(previous => ({ ...previous, [field]: value }))} />
 
               {/* Quantity & Unit */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -519,6 +387,7 @@ const KitchenItem = () => {
                     id="edit-quantity"
                     name="quantity"
                     min="0"
+                    step="any"
                     value={editFormData.quantity ?? ""}
                     onChange={handleEditInputChange}
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-green-600 focus:bg-white dark:focus:bg-slate-800 transition"
@@ -601,7 +470,7 @@ const KitchenItem = () => {
               </div>
             </form>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

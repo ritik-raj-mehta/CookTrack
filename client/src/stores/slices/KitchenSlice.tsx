@@ -361,10 +361,11 @@ export const logItemAction = createAsyncThunk(
       itemId: string;
       action: "consumed" | "wasted";
       quantityUsed?: number;
+      unit?: string;
       estimatedCost?: number;
       notes?: string;
     },
-    { rejectWithValue, getState, dispatch }
+    { rejectWithValue, getState }
   ) => {
     try {
       const state = getState() as RootState;
@@ -374,13 +375,12 @@ export const logItemAction = createAsyncThunk(
         `${KITCHEN_API}/item-action/${kitchenId}/${payload.itemId}`,
         {
           action: payload.action,
-          quantityUsed: payload.quantityUsed || 1,
+          quantityUsed: payload.quantityUsed ?? 1,
+          unit: payload.unit,
           estimatedCost: payload.estimatedCost,
           notes: payload.notes,
         }
       );
-      dispatch(fetchAllKitchenItemsByKitchenId());
-      dispatch(fetchKitchenAnalytics());
       return res.data;
     } catch (error) {
       const err = error as AxiosError<{ message?: string }>;
@@ -449,6 +449,18 @@ export const kitchenSlice = createSlice({
       .addCase(addKitchenItems.fulfilled, (state, action) => {
         state.loading = false;
         state.message = action.payload?.message || "Items added successfully";
+        const added = action.payload?.data;
+        if (added) {
+          const index = state.kitchenItems.findIndex(item => item._id === added._id);
+          if (index >= 0) state.kitchenItems[index] = added;
+          else state.kitchenItems.unshift(added);
+          if (state.kitchenData?.kitchenItemIds) {
+            const kitchenIndex = state.kitchenData.kitchenItemIds.findIndex(item => item._id === added._id);
+            if (kitchenIndex >= 0) state.kitchenData.kitchenItemIds[kitchenIndex] = added;
+            else state.kitchenData.kitchenItemIds.unshift(added);
+          }
+        }
+        state.analyticsData = null;
       })
       .addCase(addKitchenItems.rejected, (state, action) => {
         state.loading = false;
@@ -664,6 +676,12 @@ export const kitchenSlice = createSlice({
       .addCase(logItemAction.fulfilled, (state, action) => {
         state.loading = false;
         state.message = action.payload?.message || "Action recorded successfully";
+        const updated = action.payload?.data;
+        if (updated) {
+          state.kitchenItems = state.kitchenItems.map(item => item._id === updated._id ? updated : item);
+          if (state.kitchenData?.kitchenItemIds) state.kitchenData.kitchenItemIds = state.kitchenData.kitchenItemIds.map(item => item._id === updated._id ? updated : item);
+        }
+        state.analyticsData = null;
       })
       .addCase(logItemAction.rejected, (state, action) => {
         state.loading = false;

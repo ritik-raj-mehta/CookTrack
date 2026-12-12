@@ -108,7 +108,7 @@ const OtpVerificationModal: React.FC<OtpModalProps> = ({
     setResendSuccess(null);
 
     try {
-      const res = (await dispatch(resendOtp(email)).unwrap()) as any;
+      const res = (await dispatch(resendOtp(email)).unwrap());
       setResendSuccess(res?.message || "New verification code sent!");
       if (res?.devOtp) {
         setCurrentDevOtp(res.devOtp);

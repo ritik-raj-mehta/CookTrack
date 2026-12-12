@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const ShoppingItemSchema = new mongoose.Schema(
   {
     kitchenId: { type: String, required: true },
+    pantryItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'KitchenItem', default: null },
     name: { type: String, default: '' },
     neededQuantity: { type: Number },
     unit: { type: String, default: 'pcs' },

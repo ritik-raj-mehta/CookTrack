@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { FaCartPlus, FaRegCalendarCheck } from "react-icons/fa";
 import { IoLocationOutline } from "react-icons/io5";
 import { MdDeleteOutline } from "react-icons/md";
 import { FiAlertCircle, FiCheck, FiCheckCircle, FiEdit3 } from "react-icons/fi";
+import { expiryDays, getThreshold, refillQuantity } from "../utils/inventory";
 import type { RootState } from "../stores/store";
 import type { ItemsTypes } from "../types/KitchenTypes";
 
@@ -23,10 +24,12 @@ const ItemCard = ({
 }: ProductPropTypes) => {
   const { shoppingItems } = useSelector((state: RootState) => state.kitchen);
   const [addingIds, setAddingIds] = useState<Record<string, boolean>>({});
+  const [addError, setAddError] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
 
   const handleAddToList = async (k: ItemsTypes, itemId: string) => {
     if (!onAddToShoppingList) return;
+    setAddError(null);
     setAddingIds((prev) => ({ ...prev, [itemId]: true }));
     try {
       await onAddToShoppingList(k);
@@ -35,35 +38,27 @@ const ItemCard = ({
         setAddedIds((prev) => ({ ...prev, [itemId]: false }));
       }, 3000);
     } catch (err) {
-      console.error(err);
+      setAddError(typeof err === "string" ? err : "Could not add this item to your market list. Please try again.");
     } finally {
       setAddingIds((prev) => ({ ...prev, [itemId]: false }));
     }
   };
 
-  // Helper to check if item is expiring soon (within 3 days)
-  const isExpiringSoon = (dateStr?: string) => {
-    if (!dateStr) return false;
-    const expiry = new Date(dateStr);
-    const now = new Date();
-    const diffDays = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 3600 * 24));
-    return diffDays >= 0 && diffDays <= 3;
-  };
+  const pendingNames = useMemo(() => new Map((shoppingItems || []).filter(item => !item.isBought).map(item => [`${item.name.trim().toLowerCase()}:${item.unit}`, item])), [shoppingItems]);
 
   return (
+    <>
+    {addError && <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{addError}</p>}
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 pb-8 place-content-center gap-4 sm:gap-5 lg:gap-6">
       {productData.map((k, idx) => {
         const itemId = k._id || (k as { productId?: string }).productId || String(idx);
-        const isLowStock = Number(k.quantity) <= 2;
+        const isLowStock = Number(k.quantity) <= getThreshold(k);
         const isOutOfStock = Number(k.quantity) === 0;
-        const expiringSoon = isExpiringSoon(k.expiryDate);
+        const daysLeft = expiryDays(k.expiryDate);
+        const expiringSoon = daysLeft !== null && daysLeft <= 3;
 
         // Check if item is already in shopping list (pending purchase)
-        const targetCartItem = (shoppingItems || []).find(
-          (s) =>
-            !s.isBought &&
-            s.name.trim().toLowerCase() === (k.productName || "").trim().toLowerCase()
-        );
+        const targetCartItem = pendingNames.get(`${(k.productName || '').trim().toLowerCase()}:${k.unit}`);
         const isInShoppingList = Boolean(targetCartItem);
 
         let stockBadge = (
@@ -151,7 +146,7 @@ const ItemCard = ({
                   <FaRegCalendarCheck
                     className={expiringSoon ? "text-rose-600 dark:text-rose-400 shrink-0" : "text-amber-600 dark:text-amber-400 shrink-0"}
                   />
-                  <span className="truncate">{k.expiryDate || "No date set"}</span>
+                  <span className="truncate">{daysLeft !== null && daysLeft < 0 ? "Expired · " : ""}{k.expiryDate || "No date set"}</span>
                 </span>
               </div>
 
@@ -175,7 +170,7 @@ const ItemCard = ({
                         <FiCheck className="text-xs stroke-3" /> In Market List
                       </span>
                     ) : (
-                      <span className="text-amber-600/90 dark:text-amber-400/90 font-medium shrink-0">Auto-add to cart</span>
+                      <span className="text-amber-600/90 dark:text-amber-400/90 font-medium shrink-0">Refill to {k.refillTarget ?? 5} {k.unit}</span>
                     )}
                   </div>
 
@@ -214,7 +209,7 @@ const ItemCard = ({
                       ) : (
                         <>
                           <FaCartPlus className="text-sm shrink-0" />
-                          <span>{addingIds[itemId] ? "Adding..." : "Add to Market List"}</span>
+                          <span>{addingIds[itemId] ? "Adding..." : `Add ${refillQuantity(k)} ${k.unit} to list`}</span>
                         </>
                       )}
                     </button>
@@ -251,6 +246,7 @@ const ItemCard = ({
         );
       })}
     </div>
+    </>
   );
 };
 

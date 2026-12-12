@@ -686,7 +686,27 @@ const logout = async (req, res) => {
   }
 };
 
+const getExpiryReminders = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.Id).select('expiryReminders').lean();
+    if (!user) return res.status(404).json({ isSuccess: false, message: 'Account not found.' });
+    return res.json({ isSuccess: true, preferences: { enabled: user.expiryReminders?.enabled ?? true, daysAhead: user.expiryReminders?.daysAhead ?? 3 } });
+  } catch (error) { next(error); }
+};
+
+const updateExpiryReminders = async (req, res, next) => {
+  const { enabled, daysAhead } = req.body || {};
+  if (typeof enabled !== 'boolean' || ![1, 3, 7, 14].includes(daysAhead)) return res.status(400).json({ isSuccess: false, message: 'Choose a reminder window of 1, 3, 7, or 14 days.' });
+  try {
+    const user = await User.findByIdAndUpdate(req.user.Id, { $set: { expiryReminders: { enabled, daysAhead } } }, { new: true, runValidators: true }).select('expiryReminders');
+    if (!user) return res.status(404).json({ isSuccess: false, message: 'Account not found.' });
+    return res.json({ isSuccess: true, preferences: user.expiryReminders });
+  } catch (error) { next(error); }
+};
+
 export default {
+  getExpiryReminders,
+  updateExpiryReminders,
   registerUser,
   registerToKitchen,
   verifyOtpAndRegister,

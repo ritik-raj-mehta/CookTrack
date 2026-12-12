@@ -1246,7 +1246,7 @@ const SuperAdminDashboard = () => {
                         <p className="text-slate-500 text-center py-12 text-xs">Pantry is currently empty.</p>
                       ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {inspectedKitchen?.items?.map((item: any) => (
+                          {inspectedKitchen?.items?.map((item) => (
                             <div
                               key={item._id}
                               className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-1"
@@ -1278,7 +1278,7 @@ const SuperAdminDashboard = () => {
                       {inspectedKitchen?.shoppingItems?.length === 0 ? (
                         <p className="text-slate-500 text-center py-12 text-xs">Shopping list is empty.</p>
                       ) : (
-                        inspectedKitchen?.shoppingItems?.map((s: any) => (
+                        inspectedKitchen?.shoppingItems?.map((s) => (
                           <div
                             key={s._id}
                             className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex items-center justify-between"
@@ -1307,7 +1307,7 @@ const SuperAdminDashboard = () => {
                   {/* Sub-tab 3: Crew */}
                   {inspectActiveSubTab === "crew" && (
                     <div className="space-y-2">
-                      {inspectedKitchen?.kitchen?.kitchenMembersIds?.map((m: any) => (
+                      {inspectedKitchen?.kitchen?.kitchenMembersIds?.map((m) => (
                         <div
                           key={m._id}
                           className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex items-center justify-between"
@@ -1327,7 +1327,7 @@ const SuperAdminDashboard = () => {
                   {/* Sub-tab 4: Logs */}
                   {inspectActiveSubTab === "logs" && (
                     <div className="space-y-2">
-                      {inspectedKitchen?.logs?.map((l: any) => (
+                      {inspectedKitchen?.logs?.map((l) => (
                         <div
                           key={l._id}
                           className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex items-center justify-between text-xs"

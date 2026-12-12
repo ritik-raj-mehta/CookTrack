@@ -23,10 +23,6 @@ const RegisterToKitchen = () => {
     (state: RootState) => state.auth
   );
 
-  if (isAuthenticated && kitchenId) {
-    return <Navigate to="/dashboard" replace />;
-  }
-
   const [inputData, setInputData] = useState<RegisterOtherUserType>({
     userName: "",
     userEmail: "",
@@ -45,6 +41,10 @@ const RegisterToKitchen = () => {
     dispatch(clearError());
     dispatch(clearMessage());
   }, [dispatch]);
+
+  if (isAuthenticated && kitchenId) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   const handleInputData = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInputData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -72,7 +72,7 @@ const RegisterToKitchen = () => {
     }
 
     try {
-      const res = (await dispatch(registerToKitchen(inputData)).unwrap()) as any;
+      const res = (await dispatch(registerToKitchen(inputData)).unwrap());
       if (res?.requiresOtp) {
         if (res.devOtp) setDevOtp(res.devOtp);
         if (res.warning) setWarning(res.warning);

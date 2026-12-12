@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
+import User from '../models/User.js';
 
-export const authMiddleware = (req, res, next) => {
+export const authMiddleware = async (req, res, next) => {
   try {
     let token = req.cookies?.accessToken || req.cookies?.jwt;
     if (!token && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
@@ -17,7 +18,9 @@ export const authMiddleware = (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     // attach user data to req.user
-    req.user = decoded;
+    const user = await User.findById(decoded.Id || decoded.id).select('kitchenId role isSuspended userName').lean();
+    if (!user || user.isSuspended) return res.status(403).json({ isSuccess: false, message: 'Your account is no longer active. Please sign in again.' });
+    req.user = { ...decoded, Id: user._id.toString(), KitchenId: user.kitchenId, role: user.role, userName: user.userName };
 
     next();
   } catch (err) {

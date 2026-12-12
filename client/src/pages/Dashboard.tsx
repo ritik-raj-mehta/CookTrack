@@ -5,23 +5,31 @@ import { AiOutlineRise } from "react-icons/ai";
 import { FaCartPlus, FaStore } from "react-icons/fa";
 import { FiAlertTriangle, FiCheck, FiCodesandbox, FiCopy, FiPlus, FiTrendingUp } from "react-icons/fi";
 import { SlCalender } from "react-icons/sl";
+import EatFirst from "../components/EatFirst";
+import { expiryDays, getThreshold } from "../utils/inventory";
 import ThemeToggle from "../components/ThemeToggle";
 import type { AppDispatch, RootState } from "../stores/store";
 import { fetchKitchenData } from "../stores/slices/KitchenSlice";
 import type { KitchenItem } from "../types/KitchenTypes";
 
 const Dashboard = () => {
-  const { kitchenData } = useSelector((state: RootState) => state.kitchen);
+  const { kitchenData, loading } = useSelector((state: RootState) => state.kitchen);
   const { kitchenId, userId, isAuthenticated } = useSelector(
     (state: RootState) => state.auth
   );
   const dispatch = useDispatch<AppDispatch>();
   const [copied, setCopied] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     if (kitchenId && userId) {
-      dispatch(fetchKitchenData());
+      setLoadError(null);
+      dispatch(fetchKitchenData()).unwrap().catch(failure => {
+        if (active) setLoadError(typeof failure === 'string' ? failure : 'Unable to load your pantry.');
+      });
     }
+    return () => { active = false; };
   }, [dispatch, kitchenId, userId, isAuthenticated]);
 
   const handleCopyCode = () => {
@@ -47,18 +55,10 @@ const Dashboard = () => {
   const totalItems = items.length;
 
   // Low stock
-  const lowStockCount = items.filter((item: KitchenItem) => item.quantity <= 2).length;
+  const lowStockCount = items.filter((item: KitchenItem) => item.quantity <= getThreshold(item)).length;
 
-  // Expiring soon (within 7 days)
   const now = new Date();
-  const sevenDaysFromNow = new Date();
-  sevenDaysFromNow.setDate(now.getDate() + 7);
-
-  const expiringSoonCount = items.filter((item) => {
-    if (!item.expiryDate) return false;
-    const expiry = new Date(item.expiryDate);
-    return expiry >= now && expiry <= sevenDaysFromNow;
-  }).length;
+  const expiringSoonCount = items.filter(item => { const days = expiryDays(item.expiryDate); return item.quantity > 0 && days !== null && days >= 0 && days <= 7; }).length;
 
   // Added this week
   const sevenDaysAgo = new Date();
@@ -193,6 +193,11 @@ const Dashboard = () => {
           </div>
         </div>
 
+        <EatFirst key={userId} items={items} loading={loading && !kitchenData} error={loadError} onRetry={() => {
+          setLoadError(null);
+          dispatch(fetchKitchenData()).unwrap().catch(failure => setLoadError(typeof failure === 'string' ? failure : 'Unable to load your pantry.'));
+        }} />
+
         {/* Quick Actions Card */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-6 shadow-xs border border-gray-100 dark:border-slate-800 transition-colors">
           <h2 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">Quick Actions</h2>
@@ -299,7 +304,7 @@ const Dashboard = () => {
                   </div>
 
                   <div className="shrink-0">
-                    {k.quantity > 2 ? (
+                    {k.quantity > getThreshold(k) ? (
                       <span className="bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-0.5 sm:py-1 rounded-full shadow-2xs whitespace-nowrap">
                         In Stock
                       </span>

@@ -4,6 +4,22 @@ CookTrack is a modern, collaborative kitchen inventory, pantry tracking, and gro
 
 It empowers households, shared apartments, and culinary teams to manage inventory in real time, track expiration dates, eliminate food waste, and coordinate grocery shopping collaboratively.
 
+### Latest release: Eat First & refill routines
+
+- The Kitchen Hub now includes an expiry-sorted **Eat First** shelf, a separate **Past expiry** view, loading/error/empty states, and direct usage actions.
+- Personal **in-app expiry reminders** can be enabled or disabled with a 1, 3, 7, or 14-day window. Preferences persist on the user account. This release does not send scheduled email or push notifications.
+- Pantry items support `lowStockThreshold` (default 2) and `refillTarget` (default 5), configured in the add/edit forms. Low-stock shopping suggestions calculate the quantity needed to reach the target.
+- Usage supports fractional quantities and compatible conversions (`kg`/`grams`, `liters`/`ml`, and piece aliases). Finished items stay at zero stock so their refill routine is preserved.
+- Shopping entries added from a pantry item retain its reference. Restocking can replenish that entry while preserving thresholds, or create a separate entry. When combining remaining stock, the earlier expiry is retained. Expiry dates must be supplied rather than guessed automatically.
+- Item deletions are scoped to the current kitchen. Protected requests check current account/membership state, and stock deductions use conditional updates to prevent overdrawing concurrent stock.
+- PDF generation loads on demand. The signup hook-order errors and existing TypeScript lint errors were corrected.
+
+New API routes: authenticated `GET /api/auth/expiry-reminders` and `PUT /api/auth/expiry-reminders` with `{ "enabled": true, "daysAhead": 3 }`. Usage accepts an optional `unit` alongside `quantityUsed`.
+
+Run validation with `npm test --prefix server`, `npm test --prefix client`, `npm run lint --prefix client`, and `npm run build --prefix client`. Client tests use Node 22's type stripping. Server tests mock database calls; they do not replace MongoDB integration testing.
+
+For isolated UI checks, run the client dev server and open `/tests/preview.html`. It uses sample records and mocked API responses, and is not included in the production build. Add `?empty=1` for empty states or `?page=/kitchenitems` for the pantry. The roadmap below also contains previously completed features; the source code and this release note describe current behavior.
+
 ---
 
 ## 📑 Table of Contents

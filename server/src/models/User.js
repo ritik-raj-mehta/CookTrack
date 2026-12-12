@@ -22,6 +22,10 @@ const UserSchema = new mongoose.Schema({
   phoneNumber: { type: String, required: true },
   refreshToken: { type: String, default: null },
   isSuspended: { type: Boolean, default: false },
+  expiryReminders: {
+    enabled: { type: Boolean, default: true },
+    daysAhead: { type: Number, enum: [1, 3, 7, 14], default: 3 }
+  },
   lastLogin: { type: Date, default: Date.now }
 }, { timestamps: true });
 

@@ -3,6 +3,7 @@ import { FiCheck, FiCodesandbox, FiX } from "react-icons/fi";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "../stores/store";
 import { addKitchenItems } from "../stores/slices/KitchenSlice";
+import StockSettingsFields from "../components/StockSettingsFields";
 import ThemeToggle from "../components/ThemeToggle";
 import type { ItemsTypes } from "../types/KitchenTypes";
 
@@ -14,6 +15,8 @@ const AddItemsToKitchen = () => {
     productName: "",
     category: "Pantry Items",
     quantity: 1,
+    lowStockThreshold: 2,
+    refillTarget: 5,
     unit: "Pieces",
     storageLocation: "Pantry",
     expiryDate: "",
@@ -59,6 +62,8 @@ const AddItemsToKitchen = () => {
         productName: "",
         category: "Pantry Items",
         quantity: 1,
+        lowStockThreshold: 2,
+        refillTarget: 5,
         unit: "Pieces",
         storageLocation: "Pantry",
         expiryDate: "",
@@ -190,6 +195,7 @@ const AddItemsToKitchen = () => {
                 name="quantity"
                 type="number"
                 min="0"
+                step="any"
                 className="bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-gray-900 dark:text-white outline-none focus:border-emerald-600 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500/10 transition"
                 placeholder="Enter quantity"
                 onChange={handleProductFormData}
@@ -259,6 +265,8 @@ const AddItemsToKitchen = () => {
             </div>
           </div>
 
+          <StockSettingsFields threshold={kitchenItems.lowStockThreshold ?? 2} target={kitchenItems.refillTarget ?? 5} unit={kitchenItems.unit} onChange={(field, value) => setKitchenItems(previous => ({ ...previous, [field]: value }))} />
+
           {/* Notes */}
           <div className="flex flex-col space-y-1.5">
             <label className="text-sm font-semibold text-gray-700 dark:text-slate-300" htmlFor="notes">
@@ -292,6 +300,8 @@ const AddItemsToKitchen = () => {
                   productName: "",
                   category: "Pantry Items",
                   quantity: 1,
+                  lowStockThreshold: 2,
+                  refillTarget: 5,
                   unit: "Pieces",
                   storageLocation: "Pantry",
                   expiryDate: "",

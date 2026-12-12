@@ -22,10 +22,6 @@ const SignUp = () => {
     (state: RootState) => state.auth
   );
 
-  if (isAuthenticated && kitchenId) {
-    return <Navigate to="/dashboard" replace />;
-  }
-
   const [inputData, setInputData] = useState<SignUpType>({
     userName: "",
     userEmail: "",
@@ -43,6 +39,10 @@ const SignUp = () => {
     dispatch(clearError());
     dispatch(clearMessage());
   }, [dispatch]);
+
+  if (isAuthenticated && kitchenId) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   const handleInputData = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInputData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -70,7 +70,7 @@ const SignUp = () => {
     }
 
     try {
-      const res = (await dispatch(register(inputData)).unwrap()) as any;
+      const res = (await dispatch(register(inputData)).unwrap());
       if (res?.requiresOtp) {
         if (res.devOtp) setDevOtp(res.devOtp);
         if (res.warning) setWarning(res.warning);
