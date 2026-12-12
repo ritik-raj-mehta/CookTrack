@@ -49,7 +49,7 @@ export const getPlatformStats = async (req, res) => {
     };
     storageAggregation.forEach((s) => {
       const key = s._id.toLowerCase();
-      if (key.includes('fridge')) storageDistribution.fridge += s.count;
+      if (key.includes('fridge') || key.includes('refrigerator')) storageDistribution.fridge += s.count;
       else if (key.includes('freeze')) storageDistribution.freezer += s.count;
       else storageDistribution.pantry += s.count;
     });

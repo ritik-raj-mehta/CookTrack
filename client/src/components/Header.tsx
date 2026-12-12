@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { type AppDispatch, type RootState, persistor } from "../stores/store";
 import { logout } from "../stores/slices/AuthSlice";
+import { resetKitchenState } from "../stores/slices/KitchenSlice";
 import ThemeToggle from "./ThemeToggle";
 
 const Header = () => {
@@ -18,9 +19,10 @@ const Header = () => {
   const handleLogout = async () => {
     try {
       await dispatch(logout()).unwrap();
-      await persistor.purge();
-      navigate("/");
     } catch {
+      // Clear client state even if server session already expired
+    } finally {
+      dispatch(resetKitchenState());
       await persistor.purge();
       navigate("/");
     }

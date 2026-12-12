@@ -134,19 +134,37 @@ const ItemCard = ({
               </div>
 
               {/* Expiry Date */}
-              <div className="pt-2.5 flex items-center justify-between text-xs">
-                <span className="text-slate-400 dark:text-slate-500 font-medium text-[11px] sm:text-xs">Expiry:</span>
+              <div className="pt-2.5 flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-400 dark:text-slate-500 font-medium text-[11px] sm:text-xs shrink-0">Expiry:</span>
                 <span
-                  className={`flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-md text-[11px] sm:text-xs ${
-                    expiringSoon
-                      ? "text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900/60 animate-pulse"
+                  className={`flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-md text-[11px] sm:text-xs min-w-0 ${
+                    daysLeft !== null && daysLeft < 0
+                      ? "text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900/60"
+                      : expiringSoon
+                      ? "text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/60"
                       : "text-slate-700 dark:text-slate-300"
                   }`}
                 >
                   <FaRegCalendarCheck
-                    className={expiringSoon ? "text-rose-600 dark:text-rose-400 shrink-0" : "text-amber-600 dark:text-amber-400 shrink-0"}
+                    className={
+                      daysLeft !== null && daysLeft < 0
+                        ? "text-rose-600 dark:text-rose-400 shrink-0"
+                        : expiringSoon
+                        ? "text-amber-600 dark:text-amber-400 shrink-0"
+                        : "text-emerald-600 dark:text-emerald-400 shrink-0"
+                    }
                   />
-                  <span className="truncate">{daysLeft !== null && daysLeft < 0 ? "Expired · " : ""}{k.expiryDate || "No date set"}</span>
+                  <span className="truncate">
+                    {daysLeft !== null
+                      ? daysLeft < 0
+                        ? `Expired ${Math.abs(daysLeft)}d ago · ${k.expiryDate}`
+                        : daysLeft === 0
+                        ? `Expires today · ${k.expiryDate}`
+                        : daysLeft <= 7
+                        ? `${daysLeft}d left · ${k.expiryDate}`
+                        : k.expiryDate
+                      : k.expiryDate || "No date set"}
+                  </span>
                 </span>
               </div>
 

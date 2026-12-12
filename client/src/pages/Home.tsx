@@ -20,6 +20,7 @@ import {
   FiCheckCircle,
   FiChevronDown,
   FiClock,
+  FiCalendar,
 } from "react-icons/fi";
 import { LuChefHat } from "react-icons/lu";
 import { IoSparklesOutline } from "react-icons/io5";
@@ -27,8 +28,11 @@ import { IoSparklesOutline } from "react-icons/io5";
 const Home = () => {
   const { isAuthenticated, kitchenId } = useSelector((state: RootState) => state.auth);
 
+  // State for Interactive Hero Preview Widget
+  const [heroView, setHeroView] = useState<"pantry" | "recipes" | "planner">("pantry");
+
   // State for Interactive Feature Showcase Tabs
-  const [activeTab, setActiveTab] = useState<"pantry" | "shopping" | "insights" | "crew">("pantry");
+  const [activeTab, setActiveTab] = useState<"pantry" | "recipes" | "planner" | "shopping" | "insights" | "crew">("pantry");
 
   // State for Kitchen Savings Calculator
   const [familySize, setFamilySize] = useState<number>(3);
@@ -200,86 +204,158 @@ const Home = () => {
               {/* Main Simulated Kitchen Card */}
               <div className="relative bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-gray-100 dark:border-slate-800 overflow-hidden transition-colors">
                 {/* Header ribbon */}
-                <div className="bg-gradient-to-r from-emerald-700 to-green-600 px-5 py-4 text-white flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-lg">
+                <div className="bg-gradient-to-r from-emerald-700 to-green-600 px-5 py-4 text-white flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-lg shrink-0">
                       <LuChefHat />
                     </div>
-                    <div>
-                      <p className="text-sm font-bold leading-tight">Main Family Kitchen</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold leading-tight truncate">Main Family Kitchen</p>
                       <p className="text-[11px] text-emerald-100 font-mono">Code: CT-9481</p>
                     </div>
                   </div>
-                  <span className="bg-emerald-500/80 text-[11px] font-bold px-2.5 py-1 rounded-full border border-emerald-300/40">
+                  <span className="bg-emerald-500/80 text-[11px] font-bold px-2.5 py-1 rounded-full border border-emerald-300/40 shrink-0">
                     Active Hub
                   </span>
                 </div>
 
-                {/* Simulated Real-Time Inventory Items */}
-                <div className="p-4 sm:p-5 space-y-3">
-                  {/* Item 1: Milk (Expiring Alert) */}
-                  <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 rounded-2xl p-3 flex items-center justify-between gap-3 hover:shadow-xs transition">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center font-bold text-lg shrink-0">
-                        🥛
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-gray-900 dark:text-white truncate">Organic Whole Milk</p>
-                        <p className="text-xs text-amber-800 dark:text-amber-400 font-semibold flex items-center gap-1 mt-0.5">
-                          <FiClock className="shrink-0" />
-                          <span>Expires in 2 days (Fridge)</span>
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="text-xs font-bold text-gray-900 dark:text-slate-200 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-900/60 shadow-xs">
-                        1 liter
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Item 2: Basmati Rice (In Stock) */}
-                  <div className="bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 rounded-2xl p-3 flex items-center justify-between gap-3 hover:shadow-xs transition">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shrink-0">
-                        🍚
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-gray-900 dark:text-white truncate">Royal Basmati Rice</p>
-                        <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1 mt-0.5">
-                          <FiCheckCircle className="shrink-0" />
-                          <span>Pantry Shelf • Well Stocked</span>
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 px-2.5 py-1 rounded-lg border border-emerald-300/60 dark:border-emerald-800">
-                        10 kg
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Item 3: Vine Tomatoes (Low Stock) */}
-                  <div className="bg-red-50/50 dark:bg-red-950/30 border border-red-200/70 dark:border-red-900/60 rounded-2xl p-3 flex items-center justify-between gap-3 hover:shadow-xs transition">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center font-bold text-lg shrink-0">
-                        🍅
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-gray-900 dark:text-white truncate">Vine Tomatoes</p>
-                        <p className="text-xs text-red-700 dark:text-red-400 font-semibold flex items-center gap-1 mt-0.5">
-                          <FiAlertTriangle className="shrink-0" />
-                          <span>Low Stock • Auto-added to Cart</span>
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="text-xs font-bold text-red-800 dark:text-red-400 bg-red-100 dark:bg-red-950/80 px-2.5 py-1 rounded-lg border border-red-200 dark:border-red-900/60">
-                        0.5 kg
-                      </span>
-                    </div>
-                  </div>
+                {/* Interactive Hero Preview Switcher */}
+                <div className="px-4 pt-3.5 pb-1 flex items-center gap-1.5 bg-slate-50/70 dark:bg-slate-800/40 border-b border-gray-100 dark:border-slate-800">
+                  {([
+                    { id: "pantry", label: "Pantry Radar" },
+                    { id: "recipes", label: "Cook Match" },
+                    { id: "planner", label: "Meal Plan" },
+                  ] as const).map((view) => (
+                    <button
+                      key={view.id}
+                      type="button"
+                      onClick={() => setHeroView(view.id)}
+                      className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        heroView === view.id
+                          ? "bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-2xs border border-emerald-200/70 dark:border-emerald-800"
+                          : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white"
+                      }`}
+                    >
+                      {view.label}
+                    </button>
+                  ))}
                 </div>
+
+                {/* Simulated Real-Time Interactive Content */}
+                {heroView === "pantry" && (
+                  <div className="p-4 sm:p-5 space-y-3 animate-fadeIn">
+                    {/* Item 1: Milk (Expiring Alert) */}
+                    <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 rounded-2xl p-3 flex items-center justify-between gap-3 hover:shadow-xs transition">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center font-bold text-lg shrink-0">
+                          🥛
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-gray-900 dark:text-white truncate">Organic Whole Milk</p>
+                          <p className="text-xs text-amber-800 dark:text-amber-400 font-semibold flex items-center gap-1 mt-0.5">
+                            <FiClock className="shrink-0" />
+                            <span>Expires in 2 days (Fridge)</span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-xs font-bold text-gray-900 dark:text-slate-200 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-900/60 shadow-xs">
+                          1 liter
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Item 2: Basmati Rice (In Stock) */}
+                    <div className="bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 rounded-2xl p-3 flex items-center justify-between gap-3 hover:shadow-xs transition">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shrink-0">
+                          🍚
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-gray-900 dark:text-white truncate">Royal Basmati Rice</p>
+                          <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1 mt-0.5">
+                            <FiCheckCircle className="shrink-0" />
+                            <span>Pantry Shelf • Well Stocked</span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 px-2.5 py-1 rounded-lg border border-emerald-300/60 dark:border-emerald-800">
+                          10 kg
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Item 3: Vine Tomatoes (Low Stock) */}
+                    <div className="bg-red-50/50 dark:bg-red-950/30 border border-red-200/70 dark:border-red-900/60 rounded-2xl p-3 flex items-center justify-between gap-3 hover:shadow-xs transition">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center font-bold text-lg shrink-0">
+                          🍅
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-gray-900 dark:text-white truncate">Vine Tomatoes</p>
+                          <p className="text-xs text-red-700 dark:text-red-400 font-semibold flex items-center gap-1 mt-0.5">
+                            <FiAlertTriangle className="shrink-0" />
+                            <span>Low Stock • Refill Ready</span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-xs font-bold text-red-800 dark:text-red-400 bg-red-100 dark:bg-red-950/80 px-2.5 py-1 rounded-lg border border-red-200 dark:border-red-900/60">
+                          0.5 kg
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {heroView === "recipes" && (
+                  <div className="p-4 sm:p-5 space-y-3 animate-fadeIn">
+                    <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 rounded-2xl p-3.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-bold text-gray-900 dark:text-white">Chickpea Tomato Skillet</p>
+                        <span className="text-[11px] font-bold bg-emerald-600 text-white px-2.5 py-0.5 rounded-full">100% Match</span>
+                      </div>
+                      <p className="text-xs text-gray-600 dark:text-slate-400">Uses your Vine Tomatoes before expiry • 20 min</p>
+                      <div className="h-1.5 w-full bg-emerald-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 rounded-full w-full"></div>
+                      </div>
+                    </div>
+
+                    <div className="bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 rounded-2xl p-3.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-bold text-gray-900 dark:text-white">Creamy Paneer Bowl</p>
+                        <span className="text-[11px] font-bold bg-amber-500 text-white px-2.5 py-0.5 rounded-full">85% Match</span>
+                      </div>
+                      <p className="text-xs text-gray-600 dark:text-slate-400">Missing 1 ingredient (Paneer) • 1-click add to list</p>
+                      <div className="h-1.5 w-full bg-amber-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div className="h-full bg-amber-500 rounded-full w-[85%]"></div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {heroView === "planner" && (
+                  <div className="p-4 sm:p-5 space-y-3 animate-fadeIn">
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      {[
+                        { slot: "Breakfast", meal: "Spiced Oats", status: "Cooked", tone: "emerald" },
+                        { slot: "Lunch", meal: "Tomato Pasta", status: "Planned", tone: "slate" },
+                        { slot: "Dinner", meal: "Dal & Rice", status: "Planned", tone: "slate" },
+                      ].map((m) => (
+                        <div key={m.slot} className={`rounded-xl p-2.5 border text-left ${m.tone === "emerald" ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900" : "bg-gray-50 dark:bg-slate-800/70 border-gray-200 dark:border-slate-700"}`}>
+                          <p className="text-[10px] font-bold uppercase text-gray-400 dark:text-slate-400">{m.slot}</p>
+                          <p className="text-xs font-bold text-gray-900 dark:text-white mt-1 truncate">{m.meal}</p>
+                          <p className={`text-[10px] font-semibold mt-1 ${m.tone === "emerald" ? "text-emerald-700 dark:text-emerald-400" : "text-gray-500 dark:text-slate-400"}`}>{m.status}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 rounded-xl p-3 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-amber-900 dark:text-amber-300">Weekly shortage check</span>
+                      <span className="font-bold text-emerald-700 dark:text-emerald-400">2 items → Market List</span>
+                    </div>
+                  </div>
+                )}
 
                 {/* Card Footer with Quick Feature Status */}
                 <div className="bg-gray-50 dark:bg-slate-800/80 border-t border-gray-100 dark:border-slate-800 px-5 py-3 flex items-center justify-between text-xs text-gray-600 dark:text-slate-400">
@@ -410,6 +486,30 @@ const Home = () => {
 
             <button
               type="button"
+              onClick={() => setActiveTab("recipes")}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${activeTab === "recipes"
+                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
+                : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200/80 dark:hover:bg-slate-700"
+                }`}
+            >
+              <LuChefHat />
+              <span>What Can I Cook?</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("planner")}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${activeTab === "planner"
+                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
+                : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200/80 dark:hover:bg-slate-700"
+                }`}
+            >
+              <FiCalendar />
+              <span>Weekly Meal Planner</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab("shopping")}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${activeTab === "shopping"
                 ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
@@ -417,7 +517,7 @@ const Home = () => {
                 }`}
             >
               <FiShoppingCart />
-              <span>Shared Shopping List & PDF</span>
+              <span>Shared Shopping & PDF</span>
             </button>
 
             <button
@@ -429,7 +529,7 @@ const Home = () => {
                 }`}
             >
               <FiActivity />
-              <span>Kitchen Insights & KPIs</span>
+              <span>Kitchen Insights</span>
             </button>
 
             <button
@@ -441,7 +541,7 @@ const Home = () => {
                 }`}
             >
               <FaPeopleGroup />
-              <span>Kitchen Crew Management</span>
+              <span>Kitchen Crew</span>
             </button>
           </div>
 
@@ -491,6 +591,115 @@ const Home = () => {
                       <p className="font-bold text-gray-900 dark:text-white text-sm">Greek Yogurt</p>
                       <p className="text-gray-500 dark:text-slate-400 mt-0.5">Fridge • 1 cup</p>
                       <span className="inline-block mt-2 bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-bold px-2 py-0.5 rounded text-[10px]">Expires Tomorrow</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 1B: WHAT CAN I COOK? RECIPES */}
+            {activeTab === "recipes" && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-6 space-y-4">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-200/60 dark:border-emerald-800 px-3 py-1 rounded-full">
+                    <span>Pantry-Matched Cooking</span>
+                  </div>
+                  <h3 className="text-xl sm:text-3xl font-extrabold text-gray-900 dark:text-white">
+                    Discover Meals You Can Cook Right Now
+                  </h3>
+                  <p className="text-sm sm:text-base text-gray-600 dark:text-slate-300 leading-relaxed">
+                    Match 14 built-in everyday recipes and your own saved family recipes against your live pantry stock. Prioritize ingredients nearing expiry and deduct cooked ingredients in one confirmation.
+                  </p>
+                  <ul className="space-y-2 text-xs sm:text-sm text-gray-700 dark:text-slate-300">
+                    <li className="flex items-center gap-2">
+                      <FaCheck className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span><strong>Smart Scaling (1–12 Servings):</strong> Quantities scale accurately with compatible units.</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <FaCheck className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span><strong>Family Recipe Book:</strong> Save and share custom household recipes with your crew.</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <FaCheck className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span><strong>1-Click Shortage Cart:</strong> Add only missing ingredients directly to your Market List.</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="lg:col-span-6 bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-slate-800">
+                    <span className="text-xs font-bold text-gray-800 dark:text-slate-200 uppercase tracking-wider">Recipe Matcher</span>
+                    <span className="text-xs text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-100 dark:border-emerald-800 px-2.5 py-1 rounded-lg">Expiry-First Sort</span>
+                  </div>
+                  <div className="space-y-2.5 text-xs">
+                    <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/30 flex items-center justify-between">
+                      <div>
+                        <p className="font-bold text-gray-900 dark:text-white text-sm">Garlic Herb Skillet</p>
+                        <p className="text-gray-500 dark:text-slate-400 mt-0.5">Uses expiring spinach • 15 min</p>
+                      </div>
+                      <span className="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-lg text-[11px]">Ready</span>
+                    </div>
+                    <div className="p-3 rounded-xl border border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/60 flex items-center justify-between">
+                      <div>
+                        <p className="font-bold text-gray-900 dark:text-white text-sm">Mum’s Sunday Dal (Saved)</p>
+                        <p className="text-gray-500 dark:text-slate-400 mt-0.5">1 ingredient missing • 25 min</p>
+                      </div>
+                      <span className="bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-bold px-2.5 py-1 rounded-lg text-[11px]">88% Match</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 1C: WEEKLY MEAL PLANNER */}
+            {activeTab === "planner" && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-6 space-y-4">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold text-teal-800 dark:text-teal-300 bg-teal-100 dark:bg-teal-950/60 border border-teal-200/60 dark:border-teal-800 px-3 py-1 rounded-full">
+                    <span>Monday – Sunday Table</span>
+                  </div>
+                  <h3 className="text-xl sm:text-3xl font-extrabold text-gray-900 dark:text-white">
+                    Plan Breakfast, Lunch & Dinner Without Double-Buying
+                  </h3>
+                  <p className="text-sm sm:text-base text-gray-600 dark:text-slate-300 leading-relaxed">
+                    Schedule meals across the week, automatically share pantry stock across planned dates, exclude items expiring before each meal, and generate one combined weekly shopping list.
+                  </p>
+                  <ul className="space-y-2 text-xs sm:text-sm text-gray-700 dark:text-slate-300">
+                    <li className="flex items-center gap-2">
+                      <FaCheck className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span><strong>Zero Double-Deduction:</strong> Planning never removes stock until you confirm cooking.</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <FaCheck className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span><strong>Smart Shortage Summary:</strong> Accounts for pending shopping list items once.</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <FaCheck className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span><strong>Mobile Day Tabs & Desktop Grid:</strong> Effortless planning on every screen size.</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="lg:col-span-6 bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-slate-800">
+                    <span className="text-xs font-bold text-gray-800 dark:text-slate-200 uppercase tracking-wider">Weekly Table Snapshot</span>
+                    <span className="text-xs text-teal-700 dark:text-teal-300 font-bold bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-800 px-2.5 py-1 rounded-lg">Mon – Sun</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2.5 text-xs">
+                    <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
+                      <p className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Breakfast</p>
+                      <p className="font-bold text-gray-900 dark:text-white mt-1">Spiced Oats</p>
+                      <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-1">✓ Cooked</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-gray-50 dark:bg-slate-800/70 border border-gray-200 dark:border-slate-700">
+                      <p className="text-[10px] font-bold uppercase text-gray-400">Lunch</p>
+                      <p className="font-bold text-gray-900 dark:text-white mt-1">Veggie Bowl</p>
+                      <p className="text-[10px] text-gray-500 mt-1">2 servings</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-gray-50 dark:bg-slate-800/70 border border-gray-200 dark:border-slate-700">
+                      <p className="text-[10px] font-bold uppercase text-gray-400">Dinner</p>
+                      <p className="font-bold text-gray-900 dark:text-white mt-1">Paneer Curry</p>
+                      <p className="text-[10px] text-gray-500 mt-1">4 servings</p>
                     </div>
                   </div>
                 </div>
@@ -729,7 +938,7 @@ const Home = () => {
                 <p className="text-3xl sm:text-4xl font-black text-amber-300 mt-1">
                   ~{savingsData.items} items
                 </p>
-                <p className="text-[11px] text-gray-400 mt-1">Consumed before expiry dates expire</p>
+                <p className="text-[11px] text-gray-400 mt-1">Consumed before expiry dates pass</p>
               </div>
 
               <div className="bg-white/5 border border-white/10 p-5 rounded-2xl text-center">
@@ -868,13 +1077,22 @@ const Home = () => {
               <p className="font-bold text-gray-900 dark:text-white text-xs uppercase tracking-wider">Kitchen Modules</p>
               <ul className="space-y-1.5 text-xs sm:text-sm">
                 <li>
+                  <Link to="/dashboard" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Kitchen Hub Dashboard</Link>
+                </li>
+                <li>
                   <Link to="/kitchenitems" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Pantry Inventory</Link>
                 </li>
                 <li>
-                  <Link to="/additemstoshoppingcart" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Shopping List & PDF</Link>
+                  <Link to="/recipes" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">What Can I Cook?</Link>
                 </li>
                 <li>
-                  <Link to="/dashboard" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Kitchen Hub Dashboard</Link>
+                  <Link to="/meal-planner" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Weekly Meal Planner</Link>
+                </li>
+                <li>
+                  <Link to="/additemstoshoppingcart" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Market List & PDF</Link>
+                </li>
+                <li>
+                  <Link to="/insights" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Waste & Eco Insights</Link>
                 </li>
                 <li>
                   <Link to="/kitchenmembers" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Crew Management</Link>

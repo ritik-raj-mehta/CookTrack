@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { LuChefHat } from "react-icons/lu";
+import { FiArrowLeft, FiEye, FiEyeOff } from "react-icons/fi";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "../stores/store";
 import { registerToKitchen, clearError, clearMessage } from "../stores/slices/AuthSlice";
@@ -32,6 +33,8 @@ const RegisterToKitchen = () => {
     phoneNumber: "",
   });
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [devOtp, setDevOtp] = useState<string | null>(null);
@@ -47,7 +50,11 @@ const RegisterToKitchen = () => {
   }
 
   const handleInputData = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setInputData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setInputData((prev) => ({
+      ...prev,
+      [name]: name === "kitchenId" ? value.toUpperCase().replace(/\s+/g, "") : value,
+    }));
     setLocalError(null);
     if (error) dispatch(clearError());
   };
@@ -86,13 +93,20 @@ const RegisterToKitchen = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-emerald-50/40 to-amber-50/30 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex justify-center items-center py-12 px-4 relative overflow-hidden transition-colors duration-250">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-emerald-50/40 to-amber-50/30 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex justify-center items-center pt-16 pb-12 px-4 relative overflow-hidden transition-colors duration-250">
       {/* Soft ambient decorative background blobs */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-emerald-300/20 dark:bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-amber-300/15 dark:bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
-      {/* Top right Theme Toggle */}
-      <div className="absolute top-4 right-4 z-20">
+      {/* Top Navigation */}
+      <div className="absolute top-4 left-4 right-4 z-20 flex items-center justify-between max-w-5xl mx-auto">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xs border border-gray-200/80 dark:border-slate-800 px-3 py-2 rounded-xl shadow-2xs transition"
+        >
+          <FiArrowLeft />
+          <span>Back to Home</span>
+        </Link>
         <ThemeToggle />
       </div>
 
@@ -105,7 +119,7 @@ const RegisterToKitchen = () => {
         />
       )}
 
-      <div className="relative flex items-center flex-col bg-white dark:bg-slate-900 p-8 sm:p-10 w-full max-w-xl rounded-3xl shadow-xl border border-gray-100 dark:border-slate-800 animate-fadeIn transition-colors">
+      <div className="relative flex items-center flex-col bg-white dark:bg-slate-900 p-6 sm:p-10 w-full max-w-xl rounded-3xl shadow-xl border border-gray-100 dark:border-slate-800 animate-fadeIn transition-colors">
         <Link
           to="/"
           className="text-3xl bg-gradient-to-tr from-amber-500 to-orange-500 rounded-2xl text-white p-3 mb-4 shadow-md hover:scale-105 transition-transform duration-300"
@@ -180,34 +194,64 @@ const RegisterToKitchen = () => {
                 <label className="font-semibold text-xs uppercase tracking-wider text-gray-700 dark:text-slate-300" htmlFor="userPassword">
                   Password (8-20 chars)
                 </label>
-                <input
-                  id="userPassword"
-                  type="password"
-                  required
-                  className="bg-gray-50/80 dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-amber-600 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-amber-500/10 transition"
-                  placeholder="Create password"
-                  name="userPassword"
-                  value={inputData.userPassword}
-                  onChange={handleInputData}
-                />
+                <div className="relative">
+                  <input
+                    id="userPassword"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    className="w-full bg-gray-50/80 dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 rounded-xl px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-amber-600 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-amber-500/10 transition"
+                    placeholder="Create password"
+                    name="userPassword"
+                    value={inputData.userPassword}
+                    onChange={handleInputData}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 cursor-pointer p-1"
+                  >
+                    {showPassword ? <FiEyeOff size={15} /> : <FiEye size={15} />}
+                  </button>
+                </div>
+                {inputData.userPassword.length > 0 && (
+                  <span className={`text-[11px] font-medium ${inputData.userPassword.length >= 8 && inputData.userPassword.length <= 20 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                    {inputData.userPassword.length}/20 characters
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-col space-y-1.5">
                 <label className="font-semibold text-xs uppercase tracking-wider text-gray-700 dark:text-slate-300" htmlFor="confirmPassword">
                   Confirm Password
                 </label>
-                <input
-                  id="confirmPassword"
-                  type="password"
-                  required
-                  className="bg-gray-50/80 dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-amber-600 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-amber-500/10 transition"
-                  placeholder="Repeat password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    setLocalError(null);
-                  }}
-                />
+                <div className="relative">
+                  <input
+                    id="confirmPassword"
+                    type={showConfirmPassword ? "text" : "password"}
+                    required
+                    className="w-full bg-gray-50/80 dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 rounded-xl px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-amber-600 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-amber-500/10 transition"
+                    placeholder="Repeat password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      setLocalError(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 cursor-pointer p-1"
+                  >
+                    {showConfirmPassword ? <FiEyeOff size={15} /> : <FiEye size={15} />}
+                  </button>
+                </div>
+                {confirmPassword.length > 0 && (
+                  <span className={`text-[11px] font-medium ${confirmPassword === inputData.userPassword ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                    {confirmPassword === inputData.userPassword ? "Passwords match" : "Passwords do not match"}
+                  </span>
+                )}
               </div>
             </div>
 

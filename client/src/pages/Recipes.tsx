@@ -98,10 +98,10 @@ export default function Recipes() {
 
   return <div className="min-h-screen w-full bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <header className="flex items-center justify-between gap-4 border-b border-slate-100 bg-white px-4 py-5 dark:border-slate-800 dark:bg-slate-900 sm:px-6 lg:px-8">
-      <div><p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-400">From your pantry, to your plate</p><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">What can I cook?</h1><p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Thoughtful meals made from what’s already in your kitchen.</p></div>
+      <div><p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-400">From your pantry, to your plate</p><h1 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">What can I cook?</h1><p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Thoughtful meals made from what’s already in your kitchen.</p></div>
       <div className="hidden shrink-0 md:block"><ThemeToggle /></div>
     </header>
-    <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-5 pb-8 sm:px-6 lg:px-8 lg:py-7">
+    <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-5 pb-24 sm:px-6 md:pb-8 lg:px-8 lg:py-7">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-800 text-white">
         <div aria-hidden className="pointer-events-none absolute -right-12 -top-20 h-80 w-80 rounded-full border-[55px] border-white/5" />
         <div className="relative grid items-center gap-4 p-5 sm:p-7 lg:grid-cols-[1fr_260px] lg:gap-8 lg:p-8">

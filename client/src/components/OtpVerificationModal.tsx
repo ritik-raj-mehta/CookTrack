@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { FiMail, FiCheck, FiRefreshCw, FiArrowLeft } from "react-icons/fi";
 import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import type { AppDispatch, RootState } from "../stores/store";
 import { verifyOtp, resendOtp, clearError } from "../stores/slices/AuthSlice";
 
@@ -18,6 +19,7 @@ const OtpVerificationModal: React.FC<OtpModalProps> = ({
   warning,
 }) => {
   const dispatch = useDispatch<AppDispatch>();
+  const navigate = useNavigate();
   const { loading, error, message } = useSelector(
     (state: RootState) => state.auth
   );
@@ -94,8 +96,7 @@ const OtpVerificationModal: React.FC<OtpModalProps> = ({
 
     try {
       await dispatch(verifyOtp({ email, otp: fullOtp })).unwrap();
-      // Use window.location.href to guarantee complete clean session & state load on dashboard
-      window.location.href = "/dashboard";
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       console.error("OTP verification error:", err);
       setLocalError(typeof err === "string" ? err : "Verification failed. Please check the code.");

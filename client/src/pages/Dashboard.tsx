@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { AiOutlineRise } from "react-icons/ai";
 import { FaCartPlus, FaStore } from "react-icons/fa";
-import { FiAlertTriangle, FiCheck, FiCodesandbox, FiCopy, FiPlus, FiTrendingUp } from "react-icons/fi";
+import { FiAlertTriangle, FiCalendar, FiCheck, FiCodesandbox, FiCopy, FiPlus, FiTrendingUp } from "react-icons/fi";
+import { LuChefHat } from "react-icons/lu";
 import { SlCalender } from "react-icons/sl";
 import EatFirst from "../components/EatFirst";
 import { expiryDays, getThreshold } from "../utils/inventory";
@@ -125,72 +126,88 @@ const Dashboard = () => {
         {/* Metric Cards Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           {/* Total Products */}
-          <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-6 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-emerald-800 transition-all duration-200 hover-lift active:scale-[0.98]">
+          <Link
+            to="/kitchenitems"
+            className="bg-white dark:bg-slate-900 p-3.5 sm:p-6 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all duration-200 hover-lift active:scale-[0.98] block"
+          >
             <div className="flex flex-col sm:flex-row justify-between items-start gap-2 sm:gap-0">
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider truncate">
                   Total Products
                 </p>
-                <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white mt-0.5 sm:mt-1">{totalItems}</h3>
-                <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">in pantry stock</p>
+                <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white mt-0.5 sm:mt-1">
+                  {loading && !kitchenData ? "—" : totalItems}
+                </h3>
+                <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">in pantry stock →</p>
               </div>
               <div className="bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 text-xl sm:text-2xl p-2 sm:p-3 rounded-xl sm:rounded-2xl shrink-0 self-end sm:self-start">
                 <FiCodesandbox />
               </div>
             </div>
-          </div>
+          </Link>
 
           {/* Low Stock */}
-          <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-6 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 hover:border-red-200 dark:hover:border-red-800 transition-all duration-200 hover-lift active:scale-[0.98]">
+          <Link
+            to="/kitchenitems?filter=low"
+            className="bg-white dark:bg-slate-900 p-3.5 sm:p-6 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 hover:border-red-300 dark:hover:border-red-700 transition-all duration-200 hover-lift active:scale-[0.98] block"
+          >
             <div className="flex flex-col sm:flex-row justify-between items-start gap-2 sm:gap-0">
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-xs font-semibold text-red-600 dark:text-red-400 uppercase tracking-wider truncate">
                   Low Stock
                 </p>
-                <h3 className="text-2xl sm:text-3xl font-extrabold text-red-600 dark:text-red-400 mt-0.5 sm:mt-1">{lowStockCount}</h3>
-                <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">need refill</p>
+                <h3 className="text-2xl sm:text-3xl font-extrabold text-red-600 dark:text-red-400 mt-0.5 sm:mt-1">
+                  {loading && !kitchenData ? "—" : lowStockCount}
+                </h3>
+                <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">need refill →</p>
               </div>
               <div className="bg-red-50 dark:bg-red-950/60 text-red-500 dark:text-red-400 text-xl sm:text-2xl p-2 sm:p-3 rounded-xl sm:rounded-2xl shrink-0 self-end sm:self-start">
                 <FiAlertTriangle />
               </div>
             </div>
-          </div>
+          </Link>
 
           {/* Added This Week */}
-          <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-6 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-800 transition-all duration-200 hover-lift active:scale-[0.98]">
+          <Link
+            to="/kitchenitems"
+            className="bg-white dark:bg-slate-900 p-3.5 sm:p-6 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700 transition-all duration-200 hover-lift active:scale-[0.98] block"
+          >
             <div className="flex flex-col sm:flex-row justify-between items-start gap-2 sm:gap-0">
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-xs font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider truncate">
                   Added Week
                 </p>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-amber-800 dark:text-amber-300 mt-0.5 sm:mt-1">
-                  {addedThisWeekCount}
+                  {loading && !kitchenData ? "—" : addedThisWeekCount}
                 </h3>
-                <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">recent additions</p>
+                <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">recent additions →</p>
               </div>
               <div className="bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 text-xl sm:text-2xl p-2 sm:p-3 rounded-xl sm:rounded-2xl shrink-0 self-end sm:self-start">
                 <AiOutlineRise />
               </div>
             </div>
-          </div>
+          </Link>
 
           {/* Expiring Soon */}
-          <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-6 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 hover:border-orange-200 dark:hover:border-orange-800 transition-all duration-200 hover-lift active:scale-[0.98]">
+          <Link
+            to="/kitchenitems?filter=expiring"
+            className="bg-white dark:bg-slate-900 p-3.5 sm:p-6 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 hover:border-orange-300 dark:hover:border-orange-700 transition-all duration-200 hover-lift active:scale-[0.98] block"
+          >
             <div className="flex flex-col sm:flex-row justify-between items-start gap-2 sm:gap-0">
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-xs font-semibold text-orange-600 dark:text-orange-400 uppercase tracking-wider truncate">
                   Expiring Soon
                 </p>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-orange-600 dark:text-orange-400 mt-0.5 sm:mt-1">
-                  {expiringSoonCount}
+                  {loading && !kitchenData ? "—" : expiringSoonCount}
                 </h3>
-                <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">next 7 days</p>
+                <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-0.5 truncate">next 7 days →</p>
               </div>
               <div className="bg-orange-50 dark:bg-orange-950/60 text-orange-500 dark:text-orange-400 text-xl sm:text-2xl p-2 sm:p-3 rounded-xl sm:rounded-2xl shrink-0 self-end sm:self-start">
                 <SlCalender />
               </div>
             </div>
-          </div>
+          </Link>
         </div>
 
         <EatFirst key={userId} items={items} loading={loading && !kitchenData} error={loadError} onRetry={() => {
@@ -205,37 +222,53 @@ const Dashboard = () => {
             Common actions to organize and track your kitchen inventory.
           </p>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
             <Link
               to="/additemstokitchen"
-              className="flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 py-3 sm:py-2.5 px-3 sm:px-5 rounded-xl text-white font-semibold text-xs sm:text-sm shadow-sm transition hover-lift active:scale-95 text-center"
+              className="flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 py-3 sm:py-2.5 px-3 rounded-xl text-white font-semibold text-xs sm:text-sm shadow-sm transition hover-lift active:scale-95 text-center"
             >
               <FiPlus className="text-base shrink-0" />
-              <span>Restock Pantry</span>
+              <span className="truncate">Restock Pantry</span>
             </Link>
 
             <Link
               to="/kitchenitems"
-              className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 hover:bg-amber-50/70 dark:hover:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold py-3 sm:py-2.5 px-3 sm:px-5 rounded-xl text-xs sm:text-sm transition shadow-2xs hover-lift active:scale-95 text-center"
+              className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 hover:bg-amber-50/70 dark:hover:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-semibold py-3 sm:py-2.5 px-3 rounded-xl text-xs sm:text-sm transition shadow-2xs hover-lift active:scale-95 text-center"
             >
               <FaStore className="text-base text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>View Pantry</span>
+              <span className="truncate">View Pantry</span>
             </Link>
 
             <Link
               to="/additemstoshoppingcart"
-              className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 border border-blue-200 dark:border-blue-700 text-blue-800 dark:text-blue-300 font-semibold py-3 sm:py-2.5 px-3 sm:px-5 rounded-xl text-xs sm:text-sm transition shadow-2xs hover-lift active:scale-95 text-center"
+              className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 border border-blue-200 dark:border-blue-700 text-blue-800 dark:text-blue-300 font-semibold py-3 sm:py-2.5 px-3 rounded-xl text-xs sm:text-sm transition shadow-2xs hover-lift active:scale-95 text-center"
             >
               <FaCartPlus className="text-base text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>Market List</span>
+              <span className="truncate">Market List</span>
+            </Link>
+
+            <Link
+              to="/recipes"
+              className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 font-semibold py-3 sm:py-2.5 px-3 rounded-xl text-xs sm:text-sm transition shadow-2xs hover-lift active:scale-95 text-center"
+            >
+              <LuChefHat className="text-base text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="truncate">Cook Recipes</span>
+            </Link>
+
+            <Link
+              to="/meal-planner"
+              className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 hover:bg-teal-50/70 dark:hover:bg-teal-950/40 border border-teal-200 dark:border-teal-700 text-teal-800 dark:text-teal-300 font-semibold py-3 sm:py-2.5 px-3 rounded-xl text-xs sm:text-sm transition shadow-2xs hover-lift active:scale-95 text-center"
+            >
+              <FiCalendar className="text-base text-teal-600 dark:text-teal-400 shrink-0" />
+              <span className="truncate">Meal Planner</span>
             </Link>
 
             <Link
               to="/insights"
-              className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 hover:bg-teal-50/70 dark:hover:bg-teal-950/40 border border-teal-200 dark:border-teal-700 text-teal-800 dark:text-teal-300 font-semibold py-3 sm:py-2.5 px-3 sm:px-5 rounded-xl text-xs sm:text-sm transition shadow-2xs hover-lift active:scale-95 text-center"
+              className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 hover:bg-cyan-50/70 dark:hover:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-700 text-cyan-800 dark:text-cyan-300 font-semibold py-3 sm:py-2.5 px-3 rounded-xl text-xs sm:text-sm transition shadow-2xs hover-lift active:scale-95 text-center"
             >
-              <FiTrendingUp className="text-base text-teal-600 dark:text-teal-400 shrink-0" />
-              <span>Kitchen Insights</span>
+              <FiTrendingUp className="text-base text-cyan-600 dark:text-cyan-400 shrink-0" />
+              <span className="truncate">Insights</span>
             </Link>
           </div>
         </div>
@@ -304,12 +337,16 @@ const Dashboard = () => {
                   </div>
 
                   <div className="shrink-0">
-                    {k.quantity > getThreshold(k) ? (
+                    {k.quantity === 0 ? (
+                      <span className="bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-0.5 sm:py-1 rounded-full shadow-2xs whitespace-nowrap">
+                        Out of Stock
+                      </span>
+                    ) : k.quantity > getThreshold(k) ? (
                       <span className="bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-0.5 sm:py-1 rounded-full shadow-2xs whitespace-nowrap">
                         In Stock
                       </span>
                     ) : (
-                      <span className="bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-0.5 sm:py-1 rounded-full shadow-2xs whitespace-nowrap">
+                      <span className="bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-0.5 sm:py-1 rounded-full shadow-2xs whitespace-nowrap">
                         Low Stock
                       </span>
                     )}

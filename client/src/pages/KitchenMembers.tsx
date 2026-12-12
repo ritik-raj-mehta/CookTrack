@@ -251,7 +251,7 @@ const KitchenMembers = () => {
         </div>
       </div>
 
-      <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 max-w-5xl animate-fadeIn space-y-6 pb-24 sm:pb-12">
+      <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 max-w-5xl mx-auto animate-fadeIn space-y-6 pb-24 sm:pb-12">
         {/* Alerts */}
         {actionSuccess && (
           <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-sm p-4 rounded-xl flex items-center justify-between shadow-2xs animate-fadeIn">
@@ -324,7 +324,13 @@ const KitchenMembers = () => {
           </div>
 
           <div className="divide-y divide-gray-100 dark:divide-slate-800">
-            {effectiveMembers.length === 0 && !loading ? (
+            {loading && effectiveMembers.length === 0 ? (
+              <div className="p-4 sm:p-6 space-y-3">
+                {[1, 2, 3].map((idx) => (
+                  <div key={idx} className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
+                ))}
+              </div>
+            ) : effectiveMembers.length === 0 && !loading ? (
               <div className="p-12 text-center text-gray-500 dark:text-slate-400 space-y-2">
                 <FiUser className="text-3xl text-gray-300 dark:text-slate-600 mx-auto" />
                 <p className="text-sm font-medium">No members found for this kitchen.</p>

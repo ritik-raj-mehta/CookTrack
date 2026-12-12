@@ -25,6 +25,7 @@ const KitchenMembers = lazy(() => import("./pages/KitchenMembers"));
 const AddItemsToShoppingCart = lazy(() => import("./pages/AddItemsToShoppingCart"));
 const KitchenInsights = lazy(() => import("./pages/KitchenInsights"));
 const SuperAdminDashboard = lazy(() => import("./pages/SuperAdmin/SuperAdminDashboard"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 const PageLoader = () => (
   <div className="flex min-h-[60vh] h-full w-full items-center justify-center p-8 bg-slate-50 dark:bg-slate-950 transition-colors">
@@ -135,6 +136,7 @@ const ThemedApp = () => {
               }
             />
           </Route>
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     </ConfigProvider>

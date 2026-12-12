@@ -352,10 +352,15 @@ export const authSlice = createSlice({
         state.message = null;
         state.error = null;
       })
-      .addCase(logout.rejected, (state, action) => {
+      .addCase(logout.rejected, (state) => {
         state.loading = false;
+        state.isAuthenticated = false;
+        state.user = null;
+        state.role = "";
+        state.kitchenId = "";
+        state.userId = "";
         state.message = null;
-        state.error = action.payload as string;
+        state.error = null;
       });
   },
 });

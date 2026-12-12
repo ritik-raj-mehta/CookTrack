@@ -95,6 +95,13 @@ const SuperAdminDashboard = () => {
   // Clipboard copy feedback
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
+  // In-app confirmation modals (replaces window.prompt/confirm/alert)
+  const [deleteKitchenTarget, setDeleteKitchenTarget] = useState<{ kitchenId: string; kitchenName: string } | null>(null);
+  const [deleteKitchenCodeInput, setDeleteKitchenCodeInput] = useState("");
+  const [deleteKitchenError, setDeleteKitchenError] = useState<string | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<{ userId: string; userEmail: string; isSuspended: boolean } | null>(null);
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
+
   // Initial data loading
   useEffect(() => {
     dispatch(fetchPlatformStats());
@@ -150,25 +157,34 @@ const SuperAdminDashboard = () => {
     await dispatch(inspectKitchen(kitchenId));
   };
 
-  // Delete kitchen trigger
-  const handleDeleteKitchen = async (kitchenId: string, kitchenName: string) => {
-    const confirmation = window.prompt(
-      `⚠️ PERMANENT DELETION\n\nTo delete kitchen "${kitchenName}" and ALL of its pantry items, market lists, and member links, type "${kitchenId}" below:`
-    );
-    if (confirmation === kitchenId) {
-      await dispatch(deleteKitchenSuperAdmin(kitchenId));
-      dispatch(fetchPlatformStats());
-    } else if (confirmation !== null) {
-      alert("Verification code mismatch. Kitchen deletion canceled.");
+  // Delete kitchen trigger (opens in-app confirmation modal)
+  const handleDeleteKitchen = (kitchenId: string, kitchenName: string) => {
+    setDeleteKitchenTarget({ kitchenId, kitchenName });
+    setDeleteKitchenCodeInput("");
+    setDeleteKitchenError(null);
+  };
+
+  const handleConfirmDeleteKitchen = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deleteKitchenTarget) return;
+    if (deleteKitchenCodeInput.trim() !== deleteKitchenTarget.kitchenId) {
+      setDeleteKitchenError(`Type "${deleteKitchenTarget.kitchenId}" exactly to confirm deletion.`);
+      return;
     }
+    await dispatch(deleteKitchenSuperAdmin(deleteKitchenTarget.kitchenId));
+    dispatch(fetchPlatformStats());
+    setDeleteKitchenTarget(null);
   };
 
   // Toggle user suspension
-  const handleToggleUserSuspension = async (userId: string, userEmail: string, currentStatus: boolean) => {
-    const action = currentStatus ? "ACTIVATE" : "SUSPEND";
-    if (window.confirm(`Are you sure you want to ${action} user "${userEmail}"?`)) {
-      await dispatch(toggleUserSuspension(userId));
-    }
+  const handleToggleUserSuspension = (userId: string, userEmail: string, currentStatus: boolean) => {
+    setSuspendTarget({ userId, userEmail, isSuspended: currentStatus });
+  };
+
+  const handleConfirmSuspend = async () => {
+    if (!suspendTarget) return;
+    await dispatch(toggleUserSuspension(suspendTarget.userId));
+    setSuspendTarget(null);
   };
 
   // Update user role
@@ -190,11 +206,14 @@ const SuperAdminDashboard = () => {
   };
 
   // Trigger Database Cleanup
-  const handleTriggerCleanup = async () => {
-    if (window.confirm("Run system cleanup? This will safely prune expired OTPs (>10m) and clean orphaned items.")) {
-      await dispatch(runSystemCleanup());
-      dispatch(fetchPlatformStats());
-    }
+  const handleTriggerCleanup = () => {
+    setCleanupModalOpen(true);
+  };
+
+  const handleConfirmCleanup = async () => {
+    await dispatch(runSystemCleanup());
+    dispatch(fetchPlatformStats());
+    setCleanupModalOpen(false);
   };
 
   // Filtered audit logs
@@ -757,8 +776,69 @@ const SuperAdminDashboard = () => {
               </form>
             </div>
 
-            {/* Kitchens Table (Desktop) / Cards (Mobile) */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            {/* Kitchens Mobile Cards (< md) & Desktop Table (>= md) */}
+            <div className="md:hidden space-y-3">
+              {kitchens.length === 0 ? (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-500 text-xs">
+                  {loading ? "Loading kitchens fleet..." : "No kitchens found matching your search."}
+                </div>
+              ) : (
+                kitchens.map((k) => (
+                  <div key={k._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-white text-sm truncate">{k.kitchenName}</h4>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {k.admin ? `${k.admin.name} (${k.admin.email})` : "No admin"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode(k.kitchenId)}
+                        className="inline-flex items-center gap-1 bg-slate-950 px-2.5 py-1 rounded-lg border border-amber-400/30 font-mono text-xs font-bold text-amber-400 shrink-0 cursor-pointer"
+                      >
+                        <span>{k.kitchenId}</span>
+                        {copiedCode === k.kitchenId ? <FaCheck className="text-emerald-400 text-[10px]" /> : <FiCopy className="text-slate-500 text-[10px]" />}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                      <div className="bg-slate-950/70 rounded-xl p-2 border border-slate-800">
+                        <p className="text-indigo-400 font-bold font-mono">{k.membersCount}</p>
+                        <p className="text-slate-500">Crew</p>
+                      </div>
+                      <div className="bg-slate-950/70 rounded-xl p-2 border border-slate-800">
+                        <p className="text-emerald-400 font-bold font-mono">{k.itemsCount}</p>
+                        <p className="text-slate-500">Pantry</p>
+                      </div>
+                      <div className="bg-slate-950/70 rounded-xl p-2 border border-slate-800">
+                        <p className="text-blue-400 font-bold font-mono">{k.shoppingItemsCount}</p>
+                        <p className="text-slate-500">Cart</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleInspectKitchen(k.kitchenId)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border border-amber-400/30 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                      >
+                        <FiEye />
+                        <span>Inspect</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteKitchen(k.kitchenId, k.kitchenName)}
+                        className="inline-flex items-center justify-center gap-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                        title="Delete kitchen"
+                      >
+                        <FiTrash2 />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead className="bg-slate-950/80 text-slate-400 uppercase text-[10px] tracking-wider font-semibold border-b border-slate-800">
@@ -931,8 +1011,66 @@ const SuperAdminDashboard = () => {
               </form>
             </div>
 
-            {/* Users Table */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            {/* Users Mobile Cards (< md) & Desktop Table (>= md) */}
+            <div className="md:hidden space-y-3">
+              {users.length === 0 ? (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-500 text-xs">
+                  {loading ? "Loading users directory..." : "No users found matching query."}
+                </div>
+              ) : (
+                users.map((u) => (
+                  <div key={u._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-white text-sm truncate">{u.userName}</p>
+                        <p className="text-[11px] text-slate-400 font-mono truncate">{u.userEmail}</p>
+                        <p className="text-[11px] text-slate-500 font-mono mt-0.5">{u.phoneNumber || "No phone"} • Kitchen: {u.kitchenId || "None"}</p>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider font-mono shrink-0 ${
+                          u.isSuspended
+                            ? "bg-red-500/10 text-red-400 border border-red-500/30"
+                            : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                        }`}
+                      >
+                        {u.isSuspended ? "Suspended" : "Active"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <select
+                        value={u.role || "User"}
+                        onChange={(e) => handleRoleChange(u._id, e.target.value)}
+                        className={`flex-1 text-xs font-bold rounded-xl px-2.5 py-2 border transition cursor-pointer ${
+                          u.role === "SuperAdmin"
+                            ? "bg-amber-400/20 text-amber-300 border-amber-400/40"
+                            : u.role === "KitchenAdmin"
+                            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                            : "bg-slate-800 text-slate-300 border-slate-700"
+                        }`}
+                      >
+                        <option value="User">User</option>
+                        <option value="KitchenAdmin">KitchenAdmin</option>
+                        <option value="SuperAdmin">SuperAdmin</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleUserSuspension(u._id, u.userEmail, u.isSuspended)}
+                        className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer border shrink-0 ${
+                          u.isSuspended
+                            ? "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                            : "bg-red-500/10 hover:bg-red-500/20 text-red-400 border-red-500/30"
+                        }`}
+                      >
+                        {u.isSuspended ? <FiUserCheck /> : <FiUserX />}
+                        <span>{u.isSuspended ? "Unsuspend" : "Suspend"}</span>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead className="bg-slate-950/80 text-slate-400 uppercase text-[10px] tracking-wider font-semibold border-b border-slate-800">
@@ -1052,7 +1190,7 @@ const SuperAdminDashboard = () => {
               </div>
 
               {/* Action Filter */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {(["all", "consumed", "wasted", "restocked"] as const).map((act) => (
                   <button
                     key={act}
@@ -1180,11 +1318,11 @@ const SuperAdminDashboard = () => {
             </div>
 
             {/* Modal Navigation Tabs */}
-            <div className="border-b border-slate-800 bg-slate-900 px-5 flex gap-2 pt-3">
+            <div className="border-b border-slate-800 bg-slate-900 px-4 sm:px-5 flex gap-2 pt-3 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setInspectActiveSubTab("items")}
-                className={`px-4 py-2 text-xs font-bold rounded-t-xl transition cursor-pointer ${
+                className={`px-3.5 sm:px-4 py-2 text-xs font-bold rounded-t-xl transition cursor-pointer whitespace-nowrap shrink-0 ${
                   inspectActiveSubTab === "items"
                     ? "bg-slate-950 text-amber-400 border-t border-x border-slate-700"
                     : "text-slate-400 hover:text-white"
@@ -1196,7 +1334,7 @@ const SuperAdminDashboard = () => {
               <button
                 type="button"
                 onClick={() => setInspectActiveSubTab("shopping")}
-                className={`px-4 py-2 text-xs font-bold rounded-t-xl transition cursor-pointer ${
+                className={`px-3.5 sm:px-4 py-2 text-xs font-bold rounded-t-xl transition cursor-pointer whitespace-nowrap shrink-0 ${
                   inspectActiveSubTab === "shopping"
                     ? "bg-slate-950 text-amber-400 border-t border-x border-slate-700"
                     : "text-slate-400 hover:text-white"
@@ -1208,7 +1346,7 @@ const SuperAdminDashboard = () => {
               <button
                 type="button"
                 onClick={() => setInspectActiveSubTab("crew")}
-                className={`px-4 py-2 text-xs font-bold rounded-t-xl transition cursor-pointer ${
+                className={`px-3.5 sm:px-4 py-2 text-xs font-bold rounded-t-xl transition cursor-pointer whitespace-nowrap shrink-0 ${
                   inspectActiveSubTab === "crew"
                     ? "bg-slate-950 text-amber-400 border-t border-x border-slate-700"
                     : "text-slate-400 hover:text-white"
@@ -1220,7 +1358,7 @@ const SuperAdminDashboard = () => {
               <button
                 type="button"
                 onClick={() => setInspectActiveSubTab("logs")}
-                className={`px-4 py-2 text-xs font-bold rounded-t-xl transition cursor-pointer ${
+                className={`px-3.5 sm:px-4 py-2 text-xs font-bold rounded-t-xl transition cursor-pointer whitespace-nowrap shrink-0 ${
                   inspectActiveSubTab === "logs"
                     ? "bg-slate-950 text-amber-400 border-t border-x border-slate-700"
                     : "text-slate-400 hover:text-white"
@@ -1346,6 +1484,137 @@ const SuperAdminDashboard = () => {
                   )}
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* 5. DELETE KITCHEN CONFIRMATION MODAL                                 */}
+      {/* ==================================================================== */}
+      {deleteKitchenTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <form
+            onSubmit={handleConfirmDeleteKitchen}
+            className="bg-slate-900 border border-red-500/30 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center text-2xl mx-auto">
+              <FiAlertTriangle />
+            </div>
+            <div className="text-center space-y-1">
+              <h3 className="text-lg font-bold text-white">Permanent Kitchen Deletion</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                This will permanently delete <strong className="text-white">{deleteKitchenTarget.kitchenName}</strong> and all of its pantry items, market lists, and member links. Type{" "}
+                <code className="font-mono text-amber-400 bg-slate-950 px-1.5 py-0.5 rounded">{deleteKitchenTarget.kitchenId}</code> to confirm.
+              </p>
+            </div>
+            <input
+              type="text"
+              autoFocus
+              value={deleteKitchenCodeInput}
+              onChange={(e) => {
+                setDeleteKitchenCodeInput(e.target.value);
+                setDeleteKitchenError(null);
+              }}
+              placeholder={`Type ${deleteKitchenTarget.kitchenId}`}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-600 focus:outline-none focus:border-red-500"
+            />
+            {deleteKitchenError && (
+              <p className="text-xs text-red-400 font-medium">{deleteKitchenError}</p>
+            )}
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setDeleteKitchenTarget(null)}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={actionLoading}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+              >
+                {actionLoading ? "Deleting..." : "Delete Kitchen"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* 6. USER SUSPENSION CONFIRMATION MODAL                                */}
+      {/* ==================================================================== */}
+      {suspendTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl mx-auto border ${suspendTarget.isSuspended ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" : "bg-red-500/10 border-red-500/30 text-red-400"}`}>
+              {suspendTarget.isSuspended ? <FiUserCheck /> : <FiUserX />}
+            </div>
+            <div className="text-center space-y-1">
+              <h3 className="text-lg font-bold text-white">
+                {suspendTarget.isSuspended ? "Activate User?" : "Suspend User?"}
+              </h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Are you sure you want to {suspendTarget.isSuspended ? "restore access for" : "suspend"}{" "}
+                <strong className="text-white font-mono">{suspendTarget.userEmail}</strong>?
+              </p>
+            </div>
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setSuspendTarget(null)}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleConfirmSuspend}
+                className={`flex-1 py-2.5 px-4 rounded-xl text-white font-bold text-xs transition cursor-pointer disabled:opacity-50 ${suspendTarget.isSuspended ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}`}
+              >
+                {actionLoading ? "Updating..." : suspendTarget.isSuspended ? "Activate" : "Suspend"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* 7. SYSTEM CLEANUP CONFIRMATION MODAL                                 */}
+      {/* ==================================================================== */}
+      {cleanupModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-amber-400/10 border border-amber-400/30 text-amber-400 flex items-center justify-center text-2xl mx-auto">
+              <FiDatabase />
+            </div>
+            <div className="text-center space-y-1">
+              <h3 className="text-lg font-bold text-white">Run System Cleanup?</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                This will safely prune expired OTPs (&gt;10m) and clean orphaned pantry or shopping references.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setCleanupModalOpen(false)}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleConfirmCleanup}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition cursor-pointer disabled:opacity-50"
+              >
+                {actionLoading ? "Pruning..." : "Run Cleanup"}
+              </button>
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { FaCartPlus, FaFilePdf } from "react-icons/fa";
 import {
+  FiAlertTriangle,
   FiBox,
   FiCalendar,
   FiCheck,
@@ -13,6 +14,7 @@ import {
   FiSearch,
   FiTrash2,
   FiX,
+  FiZap,
 } from "react-icons/fi";
 import ThemeToggle from "../components/ThemeToggle";
 import type { AppDispatch, RootState } from "../stores/store";
@@ -27,6 +29,14 @@ import {
   toggleShoppingItemBought,
   updateShoppingItem,
 } from "../stores/slices/KitchenSlice";
+import {
+  EXPIRY_PRESETS,
+  KITCHEN_CATEGORIES,
+  KITCHEN_UNITS,
+  QUICK_SHOPPING_STAPLES,
+  STORAGE_LOCATIONS,
+  getFutureDateString,
+} from "../constants/kitchenOptions";
 import type { ShoppingItem, ShoppingItemInput } from "../types/KitchenTypes";
 
 export type shoppingItemTypes = ShoppingItemInput;
@@ -47,12 +57,25 @@ const AddItemsToShoppingCart = () => {
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [formItem, setFormItem] = useState<ShoppingItemInput>({
+  const [formItem, setFormItem] = useState<{
+    name: string;
+    neededQuantity: string;
+    unit: string;
+    notes: string;
+  }>({
     name: "",
-    neededQuantity: 1,
+    neededQuantity: "1",
     unit: "Pieces",
     notes: "",
   });
+
+  // Delete confirmation modal state (single item or clear all bought)
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { mode: "single"; itemId: string; itemName: string }
+    | { mode: "clearBought"; count: number }
+    | null
+  >(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Restock to Pantry Modal State
   const [restockModal, setRestockModal] = useState<{
@@ -60,7 +83,7 @@ const AddItemsToShoppingCart = () => {
     item: ShoppingItem | null;
     productName: string;
     category: string;
-    quantity: number;
+    quantity: string;
     unit: string;
     storageLocation: string;
     expiryDate: string;
@@ -70,7 +93,7 @@ const AddItemsToShoppingCart = () => {
     item: null,
     productName: "",
     category: "Pantry Items",
-    quantity: 1,
+    quantity: "1",
     unit: "Pieces",
     storageLocation: "Pantry",
     expiryDate: "",
@@ -79,14 +102,7 @@ const AddItemsToShoppingCart = () => {
   const [isRestocking, setIsRestocking] = useState(false);
   const [restockError, setRestockError] = useState<string | null>(null);
 
-  // Helper: Compute future date for expiry presets
-  const getFutureDate = (daysAhead: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + daysAhead);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
-
-  // Helper: Guess food category and storage location from product title
+  // Guess food category and storage location from product title
   const guessCategoryAndLocation = (name: string) => {
     const lower = name.toLowerCase();
     if (/milk|cheese|butter|yogurt|cream|curd|paneer|egg/.test(lower)) {
@@ -118,7 +134,7 @@ const AddItemsToShoppingCart = () => {
       item,
       productName: item.name,
       category,
-      quantity: item.neededQuantity || 1,
+      quantity: String(item.neededQuantity || 1),
       unit: item.unit || "Pieces",
       storageLocation: location,
       expiryDate: "",
@@ -128,8 +144,9 @@ const AddItemsToShoppingCart = () => {
 
   const handleRestockSubmit = async (removeFromList: boolean) => {
     if (isRestocking) return;
-    if (!restockModal.productName.trim() || !Number.isFinite(restockModal.quantity) || restockModal.quantity <= 0 || !restockModal.expiryDate) {
-      setRestockError('Enter a product name, a positive quantity, and the expiry date from the product.');
+    const parsedQty = Number(restockModal.quantity);
+    if (!restockModal.productName.trim() || !Number.isFinite(parsedQty) || parsedQty <= 0 || !restockModal.expiryDate) {
+      setRestockError("Enter a product name, a positive quantity, and the expiry date from the product.");
       return;
     }
     setRestockError(null);
@@ -140,7 +157,7 @@ const AddItemsToShoppingCart = () => {
           productName: restockModal.productName.trim(),
           restockItemId: restockModal.item?.pantryItemId,
           category: restockModal.category,
-          quantity: Number(restockModal.quantity),
+          quantity: parsedQty,
           unit: restockModal.unit,
           storageLocation: restockModal.storageLocation,
           expiryDate: restockModal.expiryDate,
@@ -151,9 +168,10 @@ const AddItemsToShoppingCart = () => {
       // Close after the stock write succeeds so a list-cleanup error cannot invite a second restock.
       setRestockModal((previous) => ({ ...previous, isOpen: false }));
       if (removeFromList && restockModal.item?._id) {
-        try { await dispatch(deleteShoppingItem(restockModal.item._id)).unwrap(); }
-        catch {
-          setFormError('Pantry stock was updated, but the shopping entry could not be removed. Remove it manually; do not restock it again.');
+        try {
+          await dispatch(deleteShoppingItem(restockModal.item._id)).unwrap();
+        } catch {
+          setFormError("Pantry stock was updated, but the shopping entry could not be removed. Remove it manually; do not restock it again.");
           return;
         }
         setFormSuccess(
@@ -165,7 +183,6 @@ const AddItemsToShoppingCart = () => {
         );
       }
 
-      setRestockModal((prev) => ({ ...prev, isOpen: false }));
       setTimeout(() => setFormSuccess(null), 4000);
     } catch (err) {
       console.error("Failed to restock item to pantry:", err);
@@ -180,14 +197,14 @@ const AddItemsToShoppingCart = () => {
     isOpen: boolean;
     item: ShoppingItem | null;
     name: string;
-    neededQuantity: number;
+    neededQuantity: string;
     unit: string;
     notes: string;
   }>({
     isOpen: false,
     item: null,
     name: "",
-    neededQuantity: 1,
+    neededQuantity: "1",
     unit: "Pieces",
     notes: "",
   });
@@ -199,7 +216,7 @@ const AddItemsToShoppingCart = () => {
       isOpen: true,
       item,
       name: item.name || "",
-      neededQuantity: item.neededQuantity || 1,
+      neededQuantity: String(item.neededQuantity || 1),
       unit: item.unit || "Pieces",
       notes: item.notes || "",
     });
@@ -214,6 +231,11 @@ const AddItemsToShoppingCart = () => {
       setEditItemError("Product name cannot be empty.");
       return;
     }
+    const parsedQty = Number(editModal.neededQuantity);
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setEditItemError("Needed quantity must be greater than zero.");
+      return;
+    }
 
     setIsUpdatingItem(true);
     setEditItemError(null);
@@ -223,7 +245,7 @@ const AddItemsToShoppingCart = () => {
           itemId: editModal.item._id,
           data: {
             name: cleanName,
-            neededQuantity: Number(editModal.neededQuantity) || 1,
+            neededQuantity: parsedQty,
             unit: editModal.unit,
             notes: editModal.notes ? editModal.notes.trim() : "",
           },
@@ -263,8 +285,9 @@ const AddItemsToShoppingCart = () => {
     const { name, value } = e.target;
     setFormItem((prev) => ({
       ...prev,
-      [name]: name === "neededQuantity" ? (value === "" ? 0 : Number(value)) : value,
+      [name]: value,
     }));
+    setFormError(null);
   };
 
   // Submit new shopping item
@@ -279,24 +302,30 @@ const AddItemsToShoppingCart = () => {
       return;
     }
 
+    const parsedQty = Number(formItem.neededQuantity);
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setFormError("Please enter a needed quantity greater than zero.");
+      return;
+    }
+
     try {
       const result = await dispatch(
         addItemsToShoppingCart({
-          ...formItem,
           name: trimmedName,
-          neededQuantity: Number(formItem.neededQuantity) || 1,
+          neededQuantity: parsedQty,
+          unit: formItem.unit,
+          notes: formItem.notes.trim(),
         })
       ).unwrap();
 
       setFormSuccess(result?.message || "Item added to your shopping list!");
       setFormItem({
         name: "",
-        neededQuantity: 1,
+        neededQuantity: "1",
         unit: "Pieces",
         notes: "",
       });
 
-      // Auto dismiss success notification after 4 seconds
       setTimeout(() => setFormSuccess(null), 4000);
     } catch (err) {
       setFormError(typeof err === "string" ? err : "Failed to add item to shopping list.");
@@ -319,10 +348,26 @@ const AddItemsToShoppingCart = () => {
     }
   };
 
-  // Delete item with confirmation
-  const handleDeleteItem = async (itemId: string, itemName: string) => {
-    if (window.confirm(`Remove "${itemName}" from your shopping list?`)) {
-      await dispatch(deleteShoppingItem(itemId));
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || isDeleting) return;
+    setIsDeleting(true);
+    setFormError(null);
+    try {
+      if (deleteTarget.mode === "single") {
+        await dispatch(deleteShoppingItem(deleteTarget.itemId)).unwrap();
+        setFormSuccess(`Removed "${deleteTarget.itemName}" from market list.`);
+      } else {
+        const boughtIds = effectiveItems.filter((item) => item.isBought).map((item) => item._id);
+        await Promise.all(boughtIds.map((id) => dispatch(deleteShoppingItem(id)).unwrap()));
+        setFormSuccess(`Cleared ${boughtIds.length} purchased ${boughtIds.length === 1 ? "item" : "items"} from market list.`);
+      }
+      setDeleteTarget(null);
+      setTimeout(() => setFormSuccess(null), 3500);
+    } catch (err) {
+      setFormError(typeof err === "string" ? err : "Could not remove item(s). Please try again.");
+      setDeleteTarget(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -330,7 +375,6 @@ const AddItemsToShoppingCart = () => {
     return Array.isArray(shoppingItems) ? shoppingItems : [];
   }, [shoppingItems]);
 
-  // Filtered and searched shopping items
   const filteredItems = useMemo(() => {
     return effectiveItems.filter((item: ShoppingItem) => {
       const matchesSearch =
@@ -347,12 +391,10 @@ const AddItemsToShoppingCart = () => {
     });
   }, [effectiveItems, searchTerm, filterStatus]);
 
-  // Counts
   const totalCount = effectiveItems.length;
   const pendingCount = effectiveItems.filter((i) => !i.isBought).length;
   const boughtCount = effectiveItems.filter((i) => i.isBought).length;
 
-  // Format date helper
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return "Recently";
     const date = new Date(dateStr);
@@ -373,10 +415,13 @@ const AddItemsToShoppingCart = () => {
     if (exporting || shoppingItems.length === 0) return;
     setExporting(true);
     try {
-      const { downloadShoppingPdf } = await import('../utils/shoppingPdf');
-      downloadShoppingPdf(shoppingItems, kitchenData?.kitchenName || 'My Kitchen');
-    } catch { setFormError('Unable to generate your PDF. Please try again.'); }
-    finally { setExporting(false); }
+      const { downloadShoppingPdf } = await import("../utils/shoppingPdf");
+      downloadShoppingPdf(shoppingItems, kitchenData?.kitchenName || "My Kitchen");
+    } catch {
+      setFormError("Unable to generate your PDF. Please try again.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -398,7 +443,7 @@ const AddItemsToShoppingCart = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3 w-full md:w-auto">
           <div className="hidden md:flex items-center shrink-0">
             <ThemeToggle />
           </div>
@@ -406,11 +451,11 @@ const AddItemsToShoppingCart = () => {
             type="button"
             onClick={handleDownloadPDF}
             disabled={exporting || shoppingItems.length === 0}
-            className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 hover:border-gray-400 dark:hover:border-slate-600 active:scale-95 text-gray-700 dark:text-slate-200 hover:text-black dark:hover:text-white py-2.5 px-3 sm:px-4 rounded-xl font-semibold text-xs sm:text-sm shadow-2xs transition cursor-pointer"
+            className="flex items-center justify-center gap-2 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 hover:border-gray-400 dark:hover:border-slate-600 active:scale-95 text-gray-700 dark:text-slate-200 hover:text-black dark:hover:text-white py-2.5 px-3 sm:px-4 rounded-xl font-semibold text-xs sm:text-sm shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             title="Download Market List as PDF"
           >
             <FaFilePdf className="text-red-500 text-base shrink-0" />
-            <span>Download PDF</span>
+            <span>{exporting ? "Exporting..." : "Download PDF"}</span>
           </button>
 
           <button
@@ -419,13 +464,45 @@ const AddItemsToShoppingCart = () => {
             className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 active:scale-95 text-white py-2.5 px-3 sm:px-4 rounded-xl font-semibold text-xs sm:text-sm shadow-xs transition cursor-pointer"
           >
             {showAddForm ? <FiX className="text-base shrink-0" /> : <FiPlus className="text-base shrink-0" />}
-            <span>{showAddForm ? "Close Form" : "+ Add Item"}</span>
+            <span>{showAddForm ? "Close Form" : "Add Item"}</span>
           </button>
         </div>
       </div>
 
       <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-6 pb-24 sm:pb-12">
-        {/* Quick Stats Cards: 3-column compact grid, no clipped labels */}
+        {/* Global Feedback Banners */}
+        {formSuccess && (
+          <div role="status" className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-xs sm:text-sm px-4 py-3 rounded-xl flex items-center justify-between gap-2 animate-fadeIn">
+            <div className="flex items-center gap-2">
+              <FiCheck className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>{formSuccess}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFormSuccess(null)}
+              aria-label="Dismiss notification"
+              className="text-emerald-700 dark:text-emerald-400 font-bold ml-2 cursor-pointer"
+            >
+              <FiX />
+            </button>
+          </div>
+        )}
+
+        {formError && (
+          <div role="alert" className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 text-xs sm:text-sm px-4 py-3 rounded-xl flex items-center justify-between gap-2 animate-fadeIn">
+            <span>{formError}</span>
+            <button
+              type="button"
+              onClick={() => setFormError(null)}
+              aria-label="Dismiss error"
+              className="text-red-600 dark:text-red-400 font-bold ml-2 cursor-pointer"
+            >
+              <FiX />
+            </button>
+          </div>
+        )}
+
+        {/* Quick Stats Cards */}
         <div className="grid grid-cols-3 gap-2.5 sm:gap-4 lg:gap-5">
           <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 lg:p-5 rounded-xl shadow-2xs border border-gray-100 dark:border-slate-800 flex items-center justify-between transition-colors">
             <div className="min-w-0">
@@ -466,8 +543,8 @@ const AddItemsToShoppingCart = () => {
 
         {/* Add Item Form (Collapsible Card) */}
         {showAddForm && (
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-md border border-gray-200 dark:border-slate-800 transition-all">
-            <div className="flex justify-between items-center mb-4">
+          <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl shadow-md border border-gray-200 dark:border-slate-800 transition-all space-y-4 animate-fadeIn">
+            <div className="flex justify-between items-center">
               <div>
                 <h3 className="text-xl font-bold text-gray-800 dark:text-white">Add New Market Item</h3>
                 <p className="text-xs text-gray-500 dark:text-slate-400">
@@ -477,37 +554,36 @@ const AddItemsToShoppingCart = () => {
               <button
                 type="button"
                 onClick={() => setShowAddForm(false)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 text-lg cursor-pointer"
+                aria-label="Close form"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 text-lg cursor-pointer p-1"
               >
                 <FiX />
               </button>
             </div>
 
-            {formSuccess && (
-              <div className="mb-4 bg-green-50 dark:bg-emerald-950/40 border border-green-200 dark:border-emerald-900/60 text-green-700 dark:text-emerald-300 text-sm px-4 py-2.5 rounded-lg flex items-center justify-between">
-                <span>{formSuccess}</span>
+            {/* Quick Staples */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                <FiZap className="text-amber-500" /> Quick fill:
+              </span>
+              {QUICK_SHOPPING_STAPLES.map((staple) => (
                 <button
+                  key={staple.name}
                   type="button"
-                  onClick={() => setFormSuccess(null)}
-                  className="text-green-700 dark:text-emerald-400 font-bold ml-2 cursor-pointer"
+                  onClick={() =>
+                    setFormItem((prev) => ({
+                      ...prev,
+                      name: staple.name,
+                      neededQuantity: String(staple.neededQuantity),
+                      unit: staple.unit,
+                    }))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-200 transition cursor-pointer"
                 >
-                  &times;
+                  + {staple.name}
                 </button>
-              </div>
-            )}
-
-            {formError && (
-              <div className="mb-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 text-sm px-4 py-2.5 rounded-lg flex items-center justify-between">
-                <span>{formError}</span>
-                <button
-                  type="button"
-                  onClick={() => setFormError(null)}
-                  className="text-red-600 dark:text-red-400 font-bold ml-2 cursor-pointer"
-                >
-                  &times;
-                </button>
-              </div>
-            )}
+              ))}
+            </div>
 
             <form onSubmit={handleAddItemSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -537,10 +613,11 @@ const AddItemsToShoppingCart = () => {
                     name="neededQuantity"
                     min="0.000001"
                     step="any"
+                    required
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-green-600 focus:bg-white dark:focus:bg-slate-800 transition"
                     placeholder="Quantity"
                     onChange={handleInputChange}
-                    value={formItem.neededQuantity || ""}
+                    value={formItem.neededQuantity}
                   />
                 </div>
 
@@ -555,15 +632,9 @@ const AddItemsToShoppingCart = () => {
                     onChange={handleInputChange}
                     value={formItem.unit}
                   >
-                    <option value="Pieces">Pieces</option>
-                    <option value="kg">kg</option>
-                    <option value="grams">grams</option>
-                    <option value="liters">liters</option>
-                    <option value="ml">ml</option>
-                    <option value="cups">cups</option>
-                    <option value="cans">cans</option>
-                    <option value="bottles">bottles</option>
-                    <option value="package">package</option>
+                    {KITCHEN_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>{unit}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -579,7 +650,7 @@ const AddItemsToShoppingCart = () => {
                   className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-green-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   placeholder="e.g. Whole milk only, organic if possible"
                   onChange={handleInputChange}
-                  value={formItem.notes || ""}
+                  value={formItem.notes}
                 />
               </div>
 
@@ -604,12 +675,13 @@ const AddItemsToShoppingCart = () => {
         )}
 
         {/* Filter and Search Bar */}
-        <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-xl shadow-2xs border border-gray-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 transition-colors">
+        <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-xl shadow-2xs border border-gray-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 transition-colors">
           {/* Search */}
-          <div className="relative flex-1 w-full md:max-w-md">
+          <div className="relative flex-1 w-full lg:max-w-md">
             <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500 text-base pointer-events-none" />
             <input
               type="text"
+              aria-label="Search shopping items"
               placeholder="Search shopping items..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -617,47 +689,66 @@ const AddItemsToShoppingCart = () => {
             />
           </div>
 
-          {/* Status Tabs */}
-          <div className="flex items-center bg-gray-100 dark:bg-slate-800 p-1 rounded-xl w-full md:w-auto transition-colors">
-            <button
-              type="button"
-              onClick={() => setFilterStatus("all")}
-              className={`flex-1 md:flex-initial text-center px-3 py-2 text-xs font-semibold rounded-lg transition active:scale-95 cursor-pointer ${
-                filterStatus === "all"
-                  ? "bg-white dark:bg-slate-700 text-gray-800 dark:text-white shadow-2xs"
-                  : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white"
-              }`}
-            >
-              All ({totalCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterStatus("pending")}
-              className={`flex-1 md:flex-initial text-center px-3 py-2 text-xs font-semibold rounded-lg transition active:scale-95 cursor-pointer ${
-                filterStatus === "pending"
-                  ? "bg-white dark:bg-slate-700 text-orange-600 dark:text-orange-400 shadow-2xs"
-                  : "text-gray-500 dark:text-slate-400 hover:text-orange-600 dark:hover:text-orange-400"
-              }`}
-            >
-              To Buy ({pendingCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterStatus("bought")}
-              className={`flex-1 md:flex-initial text-center px-3 py-2 text-xs font-semibold rounded-lg transition active:scale-95 cursor-pointer ${
-                filterStatus === "bought"
-                  ? "bg-white dark:bg-slate-700 text-green-600 dark:text-emerald-400 shadow-2xs"
-                  : "text-gray-500 dark:text-slate-400 hover:text-green-600 dark:hover:text-emerald-400"
-              }`}
-            >
-              Purchased ({boughtCount})
-            </button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            {/* Status Tabs */}
+            <div className="flex items-center bg-gray-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto transition-colors">
+              <button
+                type="button"
+                onClick={() => setFilterStatus("all")}
+                className={`flex-1 sm:flex-initial text-center px-3 py-2 text-xs font-semibold rounded-lg transition active:scale-95 cursor-pointer ${
+                  filterStatus === "all"
+                    ? "bg-white dark:bg-slate-700 text-gray-800 dark:text-white shadow-2xs"
+                    : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white"
+                }`}
+              >
+                All ({totalCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus("pending")}
+                className={`flex-1 sm:flex-initial text-center px-3 py-2 text-xs font-semibold rounded-lg transition active:scale-95 cursor-pointer ${
+                  filterStatus === "pending"
+                    ? "bg-white dark:bg-slate-700 text-orange-600 dark:text-orange-400 shadow-2xs"
+                    : "text-gray-500 dark:text-slate-400 hover:text-orange-600 dark:hover:text-orange-400"
+                }`}
+              >
+                To Buy ({pendingCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus("bought")}
+                className={`flex-1 sm:flex-initial text-center px-3 py-2 text-xs font-semibold rounded-lg transition active:scale-95 cursor-pointer ${
+                  filterStatus === "bought"
+                    ? "bg-white dark:bg-slate-700 text-green-600 dark:text-emerald-400 shadow-2xs"
+                    : "text-gray-500 dark:text-slate-400 hover:text-green-600 dark:hover:text-emerald-400"
+                }`}
+              >
+                Purchased ({boughtCount})
+              </button>
+            </div>
+
+            {boughtCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setDeleteTarget({ mode: "clearBought", count: boughtCount })}
+                className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-900/60 px-3 py-2 rounded-xl transition cursor-pointer shrink-0"
+              >
+                <FiTrash2 className="text-xs" />
+                <span>Clear Purchased ({boughtCount})</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Shopping Items List */}
         <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-100 dark:border-slate-800 overflow-hidden transition-colors">
-          {filteredItems.length === 0 ? (
+          {loading && effectiveItems.length === 0 ? (
+            <div className="p-4 sm:p-6 space-y-3">
+              {[1, 2, 3, 4].map((idx) => (
+                <div key={idx} className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
+              ))}
+            </div>
+          ) : filteredItems.length === 0 ? (
             <div className="text-center py-16 px-4">
               <div className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 w-16 h-16 mx-auto rounded-full flex items-center justify-center text-3xl mb-4">
                 <FaCartPlus />
@@ -702,6 +793,7 @@ const AddItemsToShoppingCart = () => {
                           : "text-gray-300 dark:text-slate-600 hover:text-green-500 dark:hover:text-emerald-400"
                       }`}
                       title={item.isBought ? "Mark as needed" : "Mark as bought"}
+                      aria-label={item.isBought ? `Mark ${item.name} as needed` : `Mark ${item.name} as bought`}
                     >
                       {item.isBought ? (
                         <FiCheckCircle className="fill-green-100 dark:fill-emerald-950/60 text-green-600 dark:text-emerald-400" />
@@ -743,7 +835,6 @@ const AddItemsToShoppingCart = () => {
 
                   {/* Right: Actions, Quantity, Timestamp & Delete */}
                   <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-2.5 pl-10 sm:pl-0 shrink-0">
-                    {/* Restock to Pantry Action (Available on purchased items) */}
                     {item.isBought && (
                       <button
                         type="button"
@@ -767,22 +858,22 @@ const AddItemsToShoppingCart = () => {
                     </div>
 
                     <div className="flex items-center gap-1">
-                      {/* Edit action */}
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(item)}
                         className="text-gray-400 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 active:scale-90 p-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 transition cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
                         title="Edit shopping item"
+                        aria-label={`Edit ${item.name}`}
                       >
                         <FiEdit3 className="text-base" />
                       </button>
 
-                      {/* Delete action */}
                       <button
                         type="button"
-                        onClick={() => handleDeleteItem(item._id, item.name)}
+                        onClick={() => setDeleteTarget({ mode: "single", itemId: item._id, itemName: item.name })}
                         className="text-gray-400 hover:text-red-500 dark:text-slate-400 dark:hover:text-red-400 active:scale-90 p-2 rounded-xl hover:bg-red-50 dark:hover:bg-slate-800 transition cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
                         title="Delete item"
+                        aria-label={`Delete ${item.name}`}
                       >
                         <FiTrash2 className="text-base" />
                       </button>
@@ -795,11 +886,49 @@ const AddItemsToShoppingCart = () => {
         </div>
       </div>
 
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center text-2xl mx-auto">
+              <FiAlertTriangle />
+            </div>
+            <div className="text-center space-y-1">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                {deleteTarget.mode === "single" ? "Remove Item?" : "Clear Purchased Items?"}
+              </h3>
+              <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 leading-relaxed">
+                {deleteTarget.mode === "single"
+                  ? `Remove "${deleteTarget.itemName}" from your market list?`
+                  : `Remove all ${deleteTarget.count} purchased ${deleteTarget.count === 1 ? "item" : "items"} from your market list?`}
+              </p>
+            </div>
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm transition cursor-pointer disabled:opacity-50"
+              >
+                {isDeleting ? "Removing..." : "Remove"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Restock to Pantry Modal */}
       {restockModal.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 sm:p-7 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto my-auto overscroll-contain transition-colors">
-            {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-gray-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 p-2.5 rounded-xl text-xl shadow-xs">
@@ -824,11 +953,21 @@ const AddItemsToShoppingCart = () => {
               </button>
             </div>
 
-            {/* Modal Form */}
             <form onSubmit={(e) => { e.preventDefault(); handleRestockSubmit(true); }} className="space-y-4">
               {restockError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{restockError}</p>}
-              {restockModal.item?.pantryItemId && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">This purchase will replenish its original pantry entry and keep your refill settings. If stock remains, the earlier expiry is kept.<button type="button" onClick={() => setRestockModal(previous => ({ ...previous, item: previous.item ? { ...previous.item, pantryItemId: undefined } : null }))} className="mt-2 block min-h-11 font-bold underline underline-offset-2">Create a separate entry instead</button></div>}
-              {/* Product Name & Category */}
+              {restockModal.item?.pantryItemId && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  This purchase will replenish its original pantry entry and keep your refill settings. If stock remains, the earlier expiry is kept.
+                  <button
+                    type="button"
+                    onClick={() => setRestockModal((previous) => ({ ...previous, item: previous.item ? { ...previous.item, pantryItemId: undefined } : null }))}
+                    className="mt-2 block min-h-11 font-bold underline underline-offset-2 cursor-pointer"
+                  >
+                    Create a separate entry instead
+                  </button>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="flex flex-col space-y-1">
                   <label className="text-xs font-semibold text-gray-700 dark:text-slate-300">Product Name</label>
@@ -848,21 +987,13 @@ const AddItemsToShoppingCart = () => {
                     onChange={(e) => setRestockModal((p) => ({ ...p, category: e.target.value }))}
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-emerald-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   >
-                    <option value="Fruits & Vegetable">Fruits & Vegetable</option>
-                    <option value="Dairy & Eggs">Dairy & Eggs</option>
-                    <option value="Meat & Poultry">Meat & Poultry</option>
-                    <option value="Seafood">Seafood</option>
-                    <option value="Pantry Items">Pantry Items</option>
-                    <option value="Frozen Fruits">Frozen Fruits</option>
-                    <option value="Beverages">Beverages</option>
-                    <option value="Snacks">Snacks</option>
-                    <option value="Condiment & Sauces">Condiment & Sauces</option>
-                    <option value="Baking Supplies">Baking Supplies</option>
+                    {KITCHEN_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              {/* Quantity, Unit & Storage Location */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="flex flex-col space-y-1">
                   <label className="text-xs font-semibold text-gray-700 dark:text-slate-300">Quantity</label>
@@ -872,7 +1003,7 @@ const AddItemsToShoppingCart = () => {
                     step="any"
                     required
                     value={restockModal.quantity}
-                    onChange={(e) => setRestockModal((p) => ({ ...p, quantity: Number(e.target.value) }))}
+                    onChange={(e) => setRestockModal((p) => ({ ...p, quantity: e.target.value }))}
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-emerald-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   />
                 </div>
@@ -884,15 +1015,9 @@ const AddItemsToShoppingCart = () => {
                     onChange={(e) => setRestockModal((p) => ({ ...p, unit: e.target.value }))}
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-emerald-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   >
-                    <option value="Pieces">Pieces</option>
-                    <option value="kg">kg</option>
-                    <option value="grams">grams</option>
-                    <option value="liters">liters</option>
-                    <option value="ml">ml</option>
-                    <option value="cups">cups</option>
-                    <option value="cans">cans</option>
-                    <option value="bottles">bottles</option>
-                    <option value="package">package</option>
+                    {KITCHEN_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>{unit}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -903,14 +1028,13 @@ const AddItemsToShoppingCart = () => {
                     onChange={(e) => setRestockModal((p) => ({ ...p, storageLocation: e.target.value }))}
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-emerald-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   >
-                    <option value="Pantry">Pantry</option>
-                    <option value="Refrigerator">Refrigerator</option>
-                    <option value="Freezer">Freezer</option>
+                    {STORAGE_LOCATIONS.map((loc) => (
+                      <option key={loc} value={loc}>{loc}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              {/* Expiry Date Section with Presets */}
               <div className="bg-slate-50 dark:bg-slate-800/80 p-3.5 rounded-xl border border-slate-100 dark:border-slate-700 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-gray-800 dark:text-slate-200 flex items-center gap-1.5">
@@ -920,18 +1044,12 @@ const AddItemsToShoppingCart = () => {
                   <span className="text-[11px] text-gray-400 dark:text-slate-500">Quick presets:</span>
                 </div>
 
-                {/* Quick preset buttons */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {[
-                    { label: "+3 Days", days: 3 },
-                    { label: "+7 Days", days: 7 },
-                    { label: "+14 Days", days: 14 },
-                    { label: "+1 Month", days: 30 },
-                  ].map((preset) => (
+                  {EXPIRY_PRESETS.map((preset) => (
                     <button
                       key={preset.label}
                       type="button"
-                      onClick={() => setRestockModal((p) => ({ ...p, expiryDate: getFutureDate(preset.days) }))}
+                      onClick={() => setRestockModal((p) => ({ ...p, expiryDate: getFutureDateString(preset.days) }))}
                       className="py-1 px-2 text-xs font-semibold rounded-lg bg-white dark:bg-slate-700 hover:bg-emerald-50 dark:hover:bg-slate-600 border border-gray-200 dark:border-slate-600 hover:border-emerald-300 text-gray-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-emerald-400 transition shadow-2xs cursor-pointer"
                     >
                       {preset.label}
@@ -948,7 +1066,6 @@ const AddItemsToShoppingCart = () => {
                 />
               </div>
 
-              {/* Notes (Optional) */}
               <div className="flex flex-col space-y-1">
                 <label className="text-xs font-semibold text-gray-700 dark:text-slate-300">Notes (Optional)</label>
                 <input
@@ -960,7 +1077,6 @@ const AddItemsToShoppingCart = () => {
                 />
               </div>
 
-              {/* Action Buttons */}
               <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex flex-col gap-2">
                 <button
                   type="button"
@@ -994,11 +1110,11 @@ const AddItemsToShoppingCart = () => {
           </div>
         </div>
       )}
+
       {/* Edit Shopping Item Modal */}
       {editModal.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 sm:p-7 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto my-auto overscroll-contain transition-colors">
-            {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-gray-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 p-2.5 rounded-xl text-xl shadow-xs">
@@ -1029,7 +1145,6 @@ const AddItemsToShoppingCart = () => {
               </div>
             )}
 
-            {/* Modal Form */}
             <form onSubmit={handleSaveEditItem} className="space-y-4">
               <div className="flex flex-col space-y-1">
                 <label className="text-xs font-semibold text-gray-700 dark:text-slate-300">
@@ -1054,7 +1169,7 @@ const AddItemsToShoppingCart = () => {
                     step="any"
                     required
                     value={editModal.neededQuantity}
-                    onChange={(e) => setEditModal((p) => ({ ...p, neededQuantity: Number(e.target.value) || 1 }))}
+                    onChange={(e) => setEditModal((p) => ({ ...p, neededQuantity: e.target.value }))}
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   />
                 </div>
@@ -1066,15 +1181,9 @@ const AddItemsToShoppingCart = () => {
                     onChange={(e) => setEditModal((p) => ({ ...p, unit: e.target.value }))}
                     className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-white outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-slate-800 transition"
                   >
-                    <option value="Pieces">Pieces</option>
-                    <option value="kg">kg</option>
-                    <option value="grams">grams</option>
-                    <option value="liters">liters</option>
-                    <option value="ml">ml</option>
-                    <option value="cups">cups</option>
-                    <option value="cans">cans</option>
-                    <option value="bottles">bottles</option>
-                    <option value="package">package</option>
+                    {KITCHEN_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>{unit}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1090,7 +1199,6 @@ const AddItemsToShoppingCart = () => {
                 />
               </div>
 
-              {/* Action Buttons */}
               <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
                 <button
                   type="button"

@@ -301,7 +301,7 @@ const KitchenInsights: React.FC = () => {
                   </div>
                 ) : (
                   trends.map((item, index) => {
-                    const consumedHeight = Math.max(6, Math.round((item.consumed / maxBarValue) * 180));
+                    const consumedHeight = Math.max(item.consumed > 0 ? 6 : 0, Math.round((item.consumed / maxBarValue) * 180));
                     const wastedHeight = Math.max(item.wasted > 0 ? 6 : 0, Math.round((item.wasted / maxBarValue) * 180));
                     const restockedHeight = Math.max(item.restocked > 0 ? 6 : 0, Math.round((item.restocked / maxBarValue) * 180));
                     const isHovered = hoveredBarIndex === index;
@@ -309,9 +309,13 @@ const KitchenInsights: React.FC = () => {
                     return (
                       <div
                         key={index}
-                        className="flex-1 flex flex-col items-center h-full justify-end group relative cursor-pointer"
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`${item.month} ${item.year}: ${item.consumed} consumed, ${item.wasted} wasted, ${item.restocked} restocked`}
+                        className="flex-1 flex flex-col items-center h-full justify-end group relative cursor-pointer outline-none"
                         onMouseEnter={() => setHoveredBarIndex(index)}
                         onMouseLeave={() => setHoveredBarIndex(null)}
+                        onClick={() => setHoveredBarIndex(isHovered ? null : index)}
                       >
                         {/* Floating Tooltip */}
                         {isHovered && (
@@ -328,14 +332,16 @@ const KitchenInsights: React.FC = () => {
                         {/* Bar Group */}
                         <div className="w-full flex items-end justify-center gap-1 sm:gap-1.5 h-full">
                           {/* Consumed Bar */}
-                          <div
-                            style={{ height: `${consumedHeight}px` }}
-                            className={`w-2.5 sm:w-3.5 lg:w-4 rounded-t-md transition-all duration-300 ${
-                              isHovered
-                                ? "bg-emerald-600 shadow-md shadow-emerald-200"
-                                : "bg-emerald-500 hover:bg-emerald-600"
-                            }`}
-                          ></div>
+                          {item.consumed > 0 && (
+                            <div
+                              style={{ height: `${consumedHeight}px` }}
+                              className={`w-2.5 sm:w-3.5 lg:w-4 rounded-t-md transition-all duration-300 ${
+                                isHovered
+                                  ? "bg-emerald-600 shadow-md shadow-emerald-200"
+                                  : "bg-emerald-500 hover:bg-emerald-600"
+                              }`}
+                            ></div>
+                          )}
 
                           {/* Wasted Bar */}
                           {item.wasted > 0 && (
@@ -417,7 +423,7 @@ const KitchenInsights: React.FC = () => {
                         width: `${
                           health?.totalProducts
                             ? Math.round(((health.freshCount || 0) / health.totalProducts) * 100)
-                            : 100
+                            : 0
                         }%`,
                       }}
                       className="bg-emerald-500 h-full rounded-full transition-all duration-700"
