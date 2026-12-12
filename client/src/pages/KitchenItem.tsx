@@ -1,14 +1,15 @@
 import { Modal } from "antd";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useSearchParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { CiFilter, CiSearch } from "react-icons/ci";
-import { FiCodesandbox, FiRotateCcw } from "react-icons/fi";
+import { FiCodesandbox, FiRotateCcw, FiX } from "react-icons/fi";
 import type { AppDispatch, RootState } from "../stores/store";
 import {
   addItemsToShoppingCart,
   fetchAllKitchenItemsByKitchenId,
   fetchShoppingItems,
+  logItemAction,
   updateKitchenItem,
 } from "../stores/slices/KitchenSlice";
 import ItemCard from "../components/ItemCard";
@@ -39,19 +40,89 @@ const KitchenItem = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(
     initialFilterParam && VALID_STATUS_FILTERS.includes(initialFilterParam) ? initialFilterParam : "all"
   );
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get("search") || "");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [unitFilter, setUnitFilter] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
   const [sortBy, setSortBy] = useState<SortMode>("expiry");
   const [shoppingNotification, setShoppingNotification] = useState<string | null>(null);
+  const [undoToast, setUndoToast] = useState<{
+    itemId: string;
+    productName: string;
+    previousQuantity: number;
+    message: string;
+  } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const param = searchParams.get("filter") as StatusFilter | null;
     if (param && VALID_STATUS_FILTERS.includes(param)) {
       setStatusFilter(param);
     }
+    const searchQuery = searchParams.get("search");
+    if (searchQuery !== null) {
+      setSearchTerm(searchQuery);
+    }
   }, [searchParams]);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
+
+  const handleQuickAdjust = async (item: ItemsTypes, delta: number) => {
+    if (!item._id) return;
+    const prevQty = Number(item.quantity);
+    if (delta < 0) {
+      const used = Math.min(prevQty, Math.abs(delta));
+      if (used <= 0) return;
+      await dispatch(
+        logItemAction({
+          itemId: item._id,
+          action: "consumed",
+          quantityUsed: used,
+          unit: item.unit,
+          notes: "Quick stepper adjustment",
+        })
+      ).unwrap();
+      setUndoToast({
+        itemId: item._id,
+        productName: item.productName,
+        previousQuantity: prevQty,
+        message: `Used ${used} ${item.unit} of ${item.productName}`,
+      });
+    } else {
+      const nextQty = Number((prevQty + delta).toFixed(6));
+      await dispatch(
+        updateKitchenItem({
+          itemId: item._id,
+          data: { quantity: nextQty },
+        })
+      ).unwrap();
+      setUndoToast({
+        itemId: item._id,
+        productName: item.productName,
+        previousQuantity: prevQty,
+        message: `Added ${delta} ${item.unit} to ${item.productName}`,
+      });
+    }
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = setTimeout(() => setUndoToast(null), 5000);
+  };
+
+  const handleUndoAdjust = async () => {
+    if (!undoToast) return;
+    const target = undoToast;
+    setUndoToast(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    await dispatch(
+      updateKitchenItem({
+        itemId: target.itemId,
+        data: { quantity: target.previousQuantity },
+      })
+    ).unwrap();
+  };
 
   const handleStatusTabChange = (next: StatusFilter) => {
     setStatusFilter(next);
@@ -487,10 +558,36 @@ const KitchenItem = () => {
               onDelete={handleDeleteTrigger}
               onEdit={handleEditTrigger}
               onAddToShoppingList={handleAddToShoppingList}
+              onQuickAdjust={handleQuickAdjust}
             />
           )}
         </div>
       </div>
+
+      {/* FLOATING 5-SECOND UNDO TOAST */}
+      {undoToast && (
+        <div
+          role="status"
+          className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-3 text-xs sm:text-sm animate-toastSlide max-w-sm"
+        >
+          <span className="font-medium truncate">{undoToast.message}</span>
+          <button
+            type="button"
+            onClick={handleUndoAdjust}
+            className="text-emerald-400 hover:text-emerald-300 font-bold uppercase tracking-wider text-xs px-2 py-1 rounded-lg hover:bg-white/10 transition cursor-pointer shrink-0"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            onClick={() => setUndoToast(null)}
+            aria-label="Dismiss undo notice"
+            className="text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
+          >
+            <FiX />
+          </button>
+        </div>
+      )}
 
       {/* FINISH / CONSUME OR REMOVE MODAL */}
       {itemToDelete && <UseItemModal key={itemToDelete._id} item={itemToDelete} allowDelete onClose={() => setItemToDelete(null)} />}

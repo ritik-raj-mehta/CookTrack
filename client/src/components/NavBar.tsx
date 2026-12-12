@@ -3,7 +3,7 @@ import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
 import { Button, Layout, Menu, theme } from "antd";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { FaCartPlus, FaHome } from "react-icons/fa";
-import { FiCalendar, FiActivity, FiCodesandbox, FiCopy, FiCheck, FiLogOut, FiMenu, FiX } from "react-icons/fi";
+import { FiCalendar, FiActivity, FiCodesandbox, FiCopy, FiCheck, FiLogOut, FiMenu, FiSearch, FiX } from "react-icons/fi";
 import { IoMdAdd } from "react-icons/io";
 import { FaPeopleGroup, FaCrown } from "react-icons/fa6";
 import { LuChefHat } from "react-icons/lu";
@@ -17,7 +17,7 @@ import { getThreshold } from "../utils/inventory";
 
 const { Sider } = Layout;
 
-const NavBar: React.FC = () => {
+const NavBar: React.FC<{ onOpenCommand?: () => void }> = ({ onOpenCommand }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -190,6 +190,28 @@ const NavBar: React.FC = () => {
                 />
               </div>
 
+              {/* Quick Search Trigger */}
+              {onOpenCommand && (
+                <div className="px-3 pt-3">
+                  <button
+                    type="button"
+                    onClick={onOpenCommand}
+                    title="Quick Search & Jump (Ctrl+K)"
+                    className={`w-full flex items-center ${collapsed ? "justify-center px-2" : "justify-between px-3"} py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-emerald-50 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-xs text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition cursor-pointer`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <FiSearch className="text-sm shrink-0" />
+                      {!collapsed && <span className="font-medium">Quick Search...</span>}
+                    </span>
+                    {!collapsed && (
+                      <kbd className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                        ⌘K
+                      </kbd>
+                    )}
+                  </button>
+                </div>
+              )}
+
               {/* Navigation Menu */}
               <div className="py-3">
                 <Menu
@@ -326,7 +348,18 @@ const NavBar: React.FC = () => {
           </div>
         </NavLink>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenCommand && (
+            <button
+              type="button"
+              onClick={onOpenCommand}
+              aria-label="Quick search"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 transition active:scale-95 cursor-pointer"
+              title="Quick Search"
+            >
+              <FiSearch className="text-base" />
+            </button>
+          )}
           <ThemeToggle />
 
           {kitchenId && (

@@ -10,6 +10,8 @@ import {
   FiCircle,
   FiClock,
   FiEdit3,
+  FiLayers,
+  FiList,
   FiPlus,
   FiSearch,
   FiTrash2,
@@ -54,6 +56,9 @@ const AddItemsToShoppingCart = () => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState<"all" | "pending" | "bought">("all");
+  const [viewMode, setViewMode] = useState<"list" | "aisles">("list");
+  const [quickAddText, setQuickAddText] = useState("");
+  const [isQuickAdding, setIsQuickAdding] = useState(false);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -394,6 +399,71 @@ const AddItemsToShoppingCart = () => {
   const totalCount = effectiveItems.length;
   const pendingCount = effectiveItems.filter((i) => !i.isBought).length;
   const boughtCount = effectiveItems.filter((i) => i.isBought).length;
+  const progressPercent = totalCount > 0 ? Math.round((boughtCount / totalCount) * 100) : 0;
+
+  const groupedByAisle = useMemo(() => {
+    const groups = new Map<string, ShoppingItem[]>();
+    for (const item of filteredItems) {
+      const { category } = guessCategoryAndLocation(item.name);
+      const list = groups.get(category) || [];
+      list.push(item);
+      groups.set(category, list);
+    }
+    return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [filteredItems]);
+
+  const handleQuickAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = quickAddText.trim();
+    if (!raw || isQuickAdding) return;
+
+    const unitAliases: Record<string, string> = {
+      kg: "kg", kilo: "kg", kilos: "kg",
+      g: "grams", gram: "grams", grams: "grams",
+      l: "liters", liter: "liters", liters: "liters", litre: "liters", litres: "liters",
+      ml: "ml",
+      cup: "cups", cups: "cups",
+      can: "cans", cans: "cans",
+      bottle: "bottles", bottles: "bottles",
+      pack: "package", pkg: "package", package: "package", packages: "package",
+      pc: "Pieces", pcs: "Pieces", piece: "Pieces", pieces: "Pieces",
+    };
+
+    const tokens = raw.split(/\s+/);
+    let neededQuantity = 1;
+    let unit = "Pieces";
+    let nameTokens = tokens;
+
+    if (tokens.length >= 2 && /^\d+(\.\d+)?$/.test(tokens[0])) {
+      const parsed = Number(tokens[0]);
+      if (parsed > 0) {
+        neededQuantity = parsed;
+        const maybeUnit = tokens[1].toLowerCase();
+        if (tokens.length >= 3 && unitAliases[maybeUnit]) {
+          unit = unitAliases[maybeUnit];
+          nameTokens = tokens.slice(2);
+        } else {
+          nameTokens = tokens.slice(1);
+        }
+      }
+    }
+
+    const name = nameTokens.join(" ").trim();
+    if (!name) return;
+
+    setIsQuickAdding(true);
+    setFormError(null);
+    try {
+      await dispatch(addItemsToShoppingCart({ name, neededQuantity, unit, notes: "" })).unwrap();
+      setQuickAddText("");
+      setFormSuccess(`Added ${neededQuantity} ${unit} of "${name}" to your market list!`);
+      setTimeout(() => setFormSuccess(null), 3000);
+    } catch (err) {
+      setFormError(typeof err === "string" ? err : "Could not quick-add item.");
+    } finally {
+      setIsQuickAdding(false);
+    }
+  };
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return "Recently";
@@ -539,6 +609,46 @@ const AddItemsToShoppingCart = () => {
               <FiCheckCircle />
             </div>
           </div>
+        </div>
+
+        {/* 1-Line Natural Quick-Add + Store Progress */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-2xs border border-gray-100 dark:border-slate-800 space-y-3 transition-colors">
+          <form onSubmit={handleQuickAddSubmit} className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <FiZap className="absolute left-3.5 top-1/2 -translate-y-1/2 text-amber-500 text-base pointer-events-none" />
+              <input
+                type="text"
+                value={quickAddText}
+                onChange={(e) => setQuickAddText(e.target.value)}
+                placeholder='Quick add: e.g. "2 liters Milk", "12 Eggs", or "Fresh Spinach"...'
+                aria-label="Quick add shopping item"
+                className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 outline-none focus:border-emerald-600 focus:bg-white dark:focus:bg-slate-800 transition"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isQuickAdding || !quickAddText.trim()}
+              className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition cursor-pointer disabled:opacity-45 shrink-0"
+            >
+              <FiPlus />
+              <span>{isQuickAdding ? "Adding..." : "Quick Add"}</span>
+            </button>
+          </form>
+
+          {totalCount > 0 && (
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-gray-500 dark:text-slate-400">
+                <span>Shopping Run Progress ({boughtCount} of {totalCount} in basket)</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold">{progressPercent}%</span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-green-500 transition-all duration-500 ease-out"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Add Item Form (Collapsible Card) */}
@@ -689,9 +799,37 @@ const AddItemsToShoppingCart = () => {
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* List vs Store Aisles Mode */}
+            <div className="flex items-center bg-gray-100 dark:bg-slate-800 p-1 rounded-xl transition-colors">
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                  viewMode === "list"
+                    ? "bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs"
+                    : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white"
+                }`}
+              >
+                <FiList />
+                <span>List</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("aisles")}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                  viewMode === "aisles"
+                    ? "bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs"
+                    : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white"
+                }`}
+              >
+                <FiLayers />
+                <span>Store Aisles</span>
+              </button>
+            </div>
+
             {/* Status Tabs */}
-            <div className="flex items-center bg-gray-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto transition-colors">
+            <div className="flex items-center bg-gray-100 dark:bg-slate-800 p-1 rounded-xl flex-1 sm:flex-initial transition-colors">
               <button
                 type="button"
                 onClick={() => setFilterStatus("all")}
@@ -772,6 +910,72 @@ const AddItemsToShoppingCart = () => {
                   <FiPlus className="text-base" /> Add First Item
                 </button>
               )}
+            </div>
+          ) : viewMode === "aisles" ? (
+            <div className="divide-y divide-gray-200 dark:divide-slate-800">
+              {groupedByAisle.map(([aisle, aisleItems]) => (
+                <div key={aisle} className="animate-fadeIn">
+                  <div className="bg-slate-50/90 dark:bg-slate-800/60 px-4 sm:px-6 py-2.5 flex items-center justify-between border-b border-gray-100 dark:border-slate-800">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                      {aisle}
+                    </span>
+                    <span className="text-[11px] font-bold text-gray-500 dark:text-slate-400">
+                      {aisleItems.filter((i) => !i.isBought).length} to buy • {aisleItems.length} total
+                    </span>
+                  </div>
+                  <div className="divide-y divide-gray-100 dark:divide-slate-800">
+                    {aisleItems.map((item) => (
+                      <div
+                        key={item._id}
+                        className={`p-3.5 sm:p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition hover:bg-gray-50 dark:hover:bg-slate-800/60 ${
+                          item.isBought ? "bg-gray-50/60 dark:bg-slate-800/40 opacity-85" : "bg-white dark:bg-slate-900"
+                        }`}
+                      >
+                        <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 flex-1 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleBought(item._id)}
+                            className={`text-2xl transition p-1 rounded-full cursor-pointer shrink-0 active:scale-90 ${
+                              item.isBought
+                                ? "text-green-600 dark:text-emerald-400 hover:text-green-700 animate-checkPop"
+                                : "text-gray-300 dark:text-slate-600 hover:text-green-500 dark:hover:text-emerald-400"
+                            }`}
+                            aria-label={item.isBought ? `Mark ${item.name} as needed` : `Mark ${item.name} as bought`}
+                          >
+                            {item.isBought ? (
+                              <FiCheckCircle className="fill-green-100 dark:fill-emerald-950/60 text-green-600 dark:text-emerald-400" />
+                            ) : (
+                              <FiCircle />
+                            )}
+                          </button>
+                          <div className="flex-1 min-w-0 pt-0.5 sm:pt-0">
+                            <span className={`font-semibold text-sm sm:text-base transition break-words ${item.isBought ? "line-through text-gray-400 dark:text-slate-500" : "text-gray-900 dark:text-white"}`}>
+                              {item.name}
+                            </span>
+                            {item.notes && <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 truncate">Note: {item.notes}</p>}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between sm:justify-end gap-2 pl-10 sm:pl-0 shrink-0">
+                          {item.isBought && (
+                            <button
+                              type="button"
+                              onClick={() => openRestockModal(item)}
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 px-2.5 py-1.5 rounded-xl border border-emerald-200/90 dark:border-emerald-800/60 transition cursor-pointer"
+                            >
+                              <FiBox className="text-sm" /><span>Restock</span>
+                            </button>
+                          )}
+                          <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 px-2.5 py-1 rounded-lg text-xs font-semibold text-amber-900 dark:text-amber-300 whitespace-nowrap">
+                            {item.neededQuantity} {item.unit}
+                          </div>
+                          <button type="button" onClick={() => handleOpenEditModal(item)} className="text-gray-400 hover:text-blue-600 p-2 rounded-xl cursor-pointer" aria-label={`Edit ${item.name}`}><FiEdit3 /></button>
+                          <button type="button" onClick={() => setDeleteTarget({ mode: "single", itemId: item._id, itemName: item.name })} className="text-gray-400 hover:text-red-500 p-2 rounded-xl cursor-pointer" aria-label={`Delete ${item.name}`}><FiTrash2 /></button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <div className="divide-y divide-gray-100 dark:divide-slate-800">
@@ -889,7 +1093,7 @@ const AddItemsToShoppingCart = () => {
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4 animate-modalPop">
             <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center text-2xl mx-auto">
               <FiAlertTriangle />
             </div>
@@ -928,7 +1132,7 @@ const AddItemsToShoppingCart = () => {
       {/* Restock to Pantry Modal */}
       {restockModal.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 sm:p-7 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto my-auto overscroll-contain transition-colors">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 sm:p-7 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto my-auto overscroll-contain transition-colors animate-modalPop">
             <div className="flex items-start justify-between border-b border-gray-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 p-2.5 rounded-xl text-xl shadow-xs">
@@ -1114,7 +1318,7 @@ const AddItemsToShoppingCart = () => {
       {/* Edit Shopping Item Modal */}
       {editModal.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 sm:p-7 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto my-auto overscroll-contain transition-colors">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 sm:p-7 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto my-auto overscroll-contain transition-colors animate-modalPop">
             <div className="flex items-start justify-between border-b border-gray-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 p-2.5 rounded-xl text-xl shadow-xs">

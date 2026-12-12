@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
-import { Route, Routes, Outlet } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Route, Routes, Outlet, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { ConfigProvider, theme as antdTheme } from "antd";
 import { getMe, clearError, clearMessage } from "./stores/slices/AuthSlice";
@@ -8,6 +8,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import SuperAdminRoute from "./components/SuperAdminRoute";
 import NavBar from "./components/NavBar";
 import GlobalAnnouncement from "./components/GlobalAnnouncement";
+import CommandPalette from "./components/CommandPalette";
 import { useTheme } from "./contexts/ThemeContext";
 import { ThemeProvider } from "./contexts/ThemeProvider";
 
@@ -38,14 +39,33 @@ const PageLoader = () => (
   </div>
 );
 
-const Layout = () => (
-  <div className="flex flex-col md:flex-row min-h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200">
-    <NavBar />
-    <main className="flex-1 min-w-0 overflow-y-auto pb-20 md:pb-0">
-      <Outlet />
-    </main>
-  </div>
-);
+const Layout = () => {
+  const location = useLocation();
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <div className="flex flex-col md:flex-row min-h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200">
+      <NavBar onOpenCommand={() => setCommandOpen(true)} />
+      <main className="flex-1 min-w-0 overflow-y-auto pb-20 md:pb-0">
+        <div key={location.pathname} className="animate-pageEnter">
+          <Outlet />
+        </div>
+      </main>
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+    </div>
+  );
+};
 
 const ThemedApp = () => {
   const { isDark } = useTheme();

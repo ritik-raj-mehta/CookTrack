@@ -4,7 +4,7 @@ import { useSelector } from "react-redux";
 import { FaCartPlus, FaRegCalendarCheck } from "react-icons/fa";
 import { IoLocationOutline } from "react-icons/io5";
 import { MdDeleteOutline } from "react-icons/md";
-import { FiAlertCircle, FiCheck, FiCheckCircle, FiEdit3 } from "react-icons/fi";
+import { FiAlertCircle, FiCheck, FiCheckCircle, FiEdit3, FiMinus, FiPlus } from "react-icons/fi";
 import { expiryDays, getThreshold, refillQuantity } from "../utils/inventory";
 import type { RootState } from "../stores/store";
 import type { ItemsTypes } from "../types/KitchenTypes";
@@ -14,6 +14,14 @@ type ProductPropTypes = {
   onDelete?: (item: ItemsTypes) => void;
   onEdit?: (item: ItemsTypes) => void;
   onAddToShoppingList?: (item: ItemsTypes) => Promise<void> | void;
+  onQuickAdjust?: (item: ItemsTypes, delta: number) => Promise<void> | void;
+};
+
+const getQuickStep = (item: ItemsTypes) => {
+  const unit = (item.unit || "").toLowerCase();
+  if ((unit === "grams" || unit === "ml") && Number(item.quantity) >= 50) return 50;
+  if (Number(item.quantity) > 0 && Number(item.quantity) < 1) return Number(item.quantity);
+  return 1;
 };
 
 const ItemCard = ({
@@ -21,11 +29,26 @@ const ItemCard = ({
   onDelete,
   onEdit,
   onAddToShoppingList,
+  onQuickAdjust,
 }: ProductPropTypes) => {
   const { shoppingItems } = useSelector((state: RootState) => state.kitchen);
   const [addingIds, setAddingIds] = useState<Record<string, boolean>>({});
+  const [adjustingIds, setAdjustingIds] = useState<Record<string, boolean>>({});
   const [addError, setAddError] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+
+  const handleQuickStep = async (k: ItemsTypes, itemId: string, delta: number) => {
+    if (!onQuickAdjust || adjustingIds[itemId]) return;
+    setAddError(null);
+    setAdjustingIds((prev) => ({ ...prev, [itemId]: true }));
+    try {
+      await onQuickAdjust(k, delta);
+    } catch (err) {
+      setAddError(typeof err === "string" ? err : "Could not update stock level. Please try again.");
+    } finally {
+      setAdjustingIds((prev) => ({ ...prev, [itemId]: false }));
+    }
+  };
 
   const handleAddToList = async (k: ItemsTypes, itemId: string) => {
     if (!onAddToShoppingList) return;
@@ -49,7 +72,7 @@ const ItemCard = ({
   return (
     <>
     {addError && <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{addError}</p>}
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 pb-8 place-content-center gap-4 sm:gap-5 lg:gap-6">
+    <div className="stagger-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 pb-8 place-content-center gap-4 sm:gap-5 lg:gap-6">
       {productData.map((k, idx) => {
         const itemId = k._id || (k as { productId?: string }).productId || String(idx);
         const isLowStock = Number(k.quantity) <= getThreshold(k);
@@ -84,7 +107,7 @@ const ItemCard = ({
         return (
           <div
             key={itemId}
-            className={`bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 lg:p-6 shadow-xs hover:shadow-lg transition-all duration-200 flex flex-col justify-between border ${
+            className={`bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 lg:p-6 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between border ${
               isOutOfStock
                 ? "border-rose-200/90 dark:border-rose-900/60 bg-gradient-to-b from-rose-50/20 dark:from-rose-950/20 to-white dark:to-slate-900"
                 : isLowStock
@@ -106,20 +129,46 @@ const ItemCard = ({
                 <div className="shrink-0">{stockBadge}</div>
               </div>
 
-              {/* Specs: Quantity & Storage Location */}
+              {/* Specs: Quantity (with inline stepper) & Storage Location */}
               <div className="grid grid-cols-2 gap-2 sm:gap-3 py-2.5 sm:py-3 mt-2 text-xs sm:text-sm bg-slate-50/80 dark:bg-slate-800/60 p-2.5 sm:p-3 rounded-xl border border-slate-100 dark:border-slate-800">
                 <div className="min-w-0">
                   <p className="text-[10px] sm:text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
                     Quantity
                   </p>
-                  <p
-                    className={`font-bold mt-0.5 truncate ${
-                      isLowStock ? "text-amber-700 dark:text-amber-400" : "text-slate-800 dark:text-slate-200"
-                    }`}
-                  >
-                    <span>{k.quantity} </span>
-                    <span className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">{k.unit}</span>
-                  </p>
+                  <div className="flex items-center justify-between gap-1 mt-0.5">
+                    <p
+                      className={`font-bold truncate ${
+                        isLowStock ? "text-amber-700 dark:text-amber-400" : "text-slate-800 dark:text-slate-200"
+                      }`}
+                    >
+                      <span>{k.quantity} </span>
+                      <span className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">{k.unit}</span>
+                    </p>
+                    {onQuickAdjust && k._id && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={adjustingIds[itemId] || Number(k.quantity) <= 0}
+                          onClick={() => handleQuickStep(k, itemId, -getQuickStep(k))}
+                          aria-label={`Use ${getQuickStep(k)} ${k.unit} of ${k.productName}`}
+                          title={`-${getQuickStep(k)} ${k.unit}`}
+                          className="w-6 h-6 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 dark:hover:bg-rose-950/60 flex items-center justify-center transition active:scale-90 disabled:opacity-35 cursor-pointer"
+                        >
+                          <FiMinus size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={adjustingIds[itemId]}
+                          onClick={() => handleQuickStep(k, itemId, getQuickStep(k))}
+                          aria-label={`Add ${getQuickStep(k)} ${k.unit} of ${k.productName}`}
+                          title={`+${getQuickStep(k)} ${k.unit}`}
+                          className="w-6 h-6 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 dark:hover:bg-emerald-950/60 flex items-center justify-center transition active:scale-90 disabled:opacity-35 cursor-pointer"
+                        >
+                          <FiPlus size={11} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="min-w-0">

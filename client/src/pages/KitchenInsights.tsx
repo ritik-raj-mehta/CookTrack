@@ -116,7 +116,7 @@ const KitchenInsights: React.FC = () => {
 
       <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 max-w-7xl mx-auto space-y-6 sm:space-y-7 animate-fadeIn pb-24 sm:pb-12">
         {/* 4 PRIMARY KPI HIGHLIGHT CARDS: 2x2 grid on mobile/tablet, 4 columns on desktop */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+        <div className="stagger-grid grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           {/* 1. Money Saved */}
           <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-5 lg:p-6 rounded-2xl shadow-2xs border border-gray-100 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-emerald-800/60 transition-all duration-200 relative overflow-hidden group hover-lift">
             <div className="absolute top-0 right-0 w-28 h-28 bg-emerald-50 dark:bg-emerald-950/20 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none"></div>

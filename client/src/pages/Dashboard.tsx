@@ -3,14 +3,15 @@ import { Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { AiOutlineRise } from "react-icons/ai";
 import { FaCartPlus, FaStore } from "react-icons/fa";
-import { FiAlertTriangle, FiCalendar, FiCheck, FiCodesandbox, FiCopy, FiPlus, FiTrendingUp } from "react-icons/fi";
+import { FiAlertTriangle, FiCalendar, FiCheck, FiCodesandbox, FiCopy, FiPlus, FiTrendingUp, FiZap } from "react-icons/fi";
 import { LuChefHat } from "react-icons/lu";
 import { SlCalender } from "react-icons/sl";
 import EatFirst from "../components/EatFirst";
 import { expiryDays, getThreshold } from "../utils/inventory";
 import ThemeToggle from "../components/ThemeToggle";
 import type { AppDispatch, RootState } from "../stores/store";
-import { fetchKitchenData } from "../stores/slices/KitchenSlice";
+import { addKitchenItems, fetchKitchenData } from "../stores/slices/KitchenSlice";
+import { QUICK_PANTRY_STAPLES, getFutureDateString } from "../constants/kitchenOptions";
 import type { KitchenItem } from "../types/KitchenTypes";
 
 const Dashboard = () => {
@@ -21,6 +22,37 @@ const Dashboard = () => {
   const dispatch = useDispatch<AppDispatch>();
   const [copied, setCopied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [seedingStarter, setSeedingStarter] = useState(false);
+  const [starterNotice, setStarterNotice] = useState<string | null>(null);
+
+  const handleLoadStarterPack = async () => {
+    if (seedingStarter) return;
+    setSeedingStarter(true);
+    setStarterNotice(null);
+    try {
+      for (const staple of QUICK_PANTRY_STAPLES.slice(0, 5)) {
+        await dispatch(
+          addKitchenItems({
+            productName: staple.productName,
+            category: staple.category,
+            quantity: staple.quantity,
+            unit: staple.unit,
+            storageLocation: staple.storageLocation,
+            expiryDate: getFutureDateString(staple.days),
+            lowStockThreshold: Math.max(0.5, Number((staple.quantity * 0.4).toFixed(2))),
+            refillTarget: Math.max(staple.quantity, 2),
+            notes: "Starter pantry item",
+          })
+        ).unwrap();
+      }
+      await dispatch(fetchKitchenData()).unwrap();
+      setStarterNotice("Added 5 starter staples to your pantry!");
+    } catch {
+      setLoadError("Could not load starter items right now. Try adding an item manually.");
+    } finally {
+      setSeedingStarter(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -124,7 +156,7 @@ const Dashboard = () => {
 
       <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5 sm:space-y-8 animate-fadeIn">
         {/* Metric Cards Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+        <div className="stagger-grid grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           {/* Total Products */}
           <Link
             to="/kitchenitems"
@@ -209,6 +241,54 @@ const Dashboard = () => {
             </div>
           </Link>
         </div>
+
+        {/* 1-Click Starter Pantry & Guided Setup (only shown on empty pantry) */}
+        {!loading && kitchenData && items.length === 0 && (
+          <div className="bg-gradient-to-br from-emerald-50 via-white to-amber-50/60 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5 animate-fadeIn">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/70 px-2.5 py-0.5 rounded-full">
+                  <FiZap className="text-amber-500" /> Quick Start Checklist
+                </span>
+                <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white">
+                  Welcome to {kitchenData.kitchenName}! Let's set up your kitchen
+                </h2>
+                <p className="text-xs sm:text-sm text-gray-600 dark:text-slate-400">
+                  Load 5 everyday starter staples in one click to immediately test expiry alerts, recipe matching, and insights.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={seedingStarter}
+                onClick={handleLoadStarterPack}
+                className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-xl shadow-md transition hover-lift active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <FiZap />
+                <span>{seedingStarter ? "Loading Starter Items..." : "Load 5 Starter Pantry Items"}</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <Link to="/additemstokitchen" className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/70 border border-gray-100 dark:border-slate-700 hover:border-emerald-300 transition flex items-center gap-3">
+                <span className="w-7 h-7 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-bold flex items-center justify-center shrink-0">1</span>
+                <div><p className="font-bold text-gray-900 dark:text-white">Stock your pantry</p><p className="text-gray-500 dark:text-slate-400">Add items or load starters</p></div>
+              </Link>
+              <Link to="/recipes" className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/70 border border-gray-100 dark:border-slate-700 hover:border-emerald-300 transition flex items-center gap-3">
+                <span className="w-7 h-7 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 font-bold flex items-center justify-center shrink-0">2</span>
+                <div><p className="font-bold text-gray-900 dark:text-white">Explore recipes</p><p className="text-gray-500 dark:text-slate-400">See what you can cook</p></div>
+              </Link>
+              <Link to="/kitchenmembers" className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/70 border border-gray-100 dark:border-slate-700 hover:border-emerald-300 transition flex items-center gap-3">
+                <span className="w-7 h-7 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 font-bold flex items-center justify-center shrink-0">3</span>
+                <div><p className="font-bold text-gray-900 dark:text-white">Invite your crew</p><p className="text-gray-500 dark:text-slate-400">Share code {kitchenId}</p></div>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {starterNotice && (
+          <div role="status" className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn">
+            {starterNotice}
+          </div>
+        )}
 
         <EatFirst key={userId} items={items} loading={loading && !kitchenData} error={loadError} onRetry={() => {
           setLoadError(null);

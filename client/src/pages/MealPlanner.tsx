@@ -11,6 +11,7 @@ import { applyRecipeConsumption, mergeRecipeShopping } from '../stores/slices/Ki
 import { calendarDate, mondayOf, shiftDate, dateLabel } from '../utils/mealDates';
 import apiClient from '../services/api';
 import ThemeToggle from '../components/ThemeToggle';
+import RecipeArt from '../components/RecipeArt';
 import RecipeDetails from '../components/RecipeDetails';
 import MealEditor, { type MealDraft } from '../components/MealEditor';
 
@@ -57,6 +58,11 @@ export default function MealPlanner() {
     const response = editor?.meal ? await apiClient.patch(`${path}/${editor.meal.id}`, draft) : await apiClient.post(path, draft);
     setEditor(null); setNotice(response.data.message); setRevision(value => value + 1);
   };
+  const copyMeal = async (draft: MealDraft) => {
+    const path = `/api/kitchen/meal-plans/${kitchenId}/${week}/meals`;
+    const response = await apiClient.post(path, draft);
+    setEditor(null); setNotice(response.data.message); setRevision(value => value + 1);
+  };
   const removeMeal = async (meal: PlannedMeal, version: number) => {
     const response = await apiClient.delete(`/api/kitchen/meal-plans/${kitchenId}/${week}/meals/${meal.id}`, { data: { version } });
     setEditor(null); setNotice(response.data.message); setRevision(value => value + 1);
@@ -82,9 +88,14 @@ export default function MealPlanner() {
   const showDetails = (meal: PlannedMeal) => { setDetailId(meal.id); setActionError(''); };
   const card = (date: string, slot: typeof slots[number]) => {
     const meal = mealMap.get(`${date}:${slot.id}`);
-    return <div key={slot.id} className={`flex min-h-36 min-w-0 flex-col rounded-2xl xl:h-48 border p-3 ${meal ? meal.status === 'cooked' ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20' : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900' : 'border-dashed border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/30'}`}>
-      <div className="mb-3 flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400"><slot.icon />{slot.label}</span>{meal?.status === 'cooked' && <FiCheck className="shrink-0 text-emerald-600" />}</div>
-      {meal ? <><button onClick={() => showDetails(meal)} className="line-clamp-3 min-h-11 shrink-0 text-left text-sm font-bold leading-snug text-slate-800 hover:text-emerald-700 dark:text-slate-100 dark:hover:text-emerald-300">{meal.recipeName}</button><p className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400"><FiUsers />{meal.servings} {meal.servings === 1 ? 'serving' : 'servings'}</p><div className="mt-auto flex items-center justify-between gap-1 pt-3"><span className={`text-[10px] font-semibold ${meal.status === 'cooked' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'}`}>{meal.status === 'cooked' ? 'Cooked & recorded' : 'Planned'}</span>{meal.status === 'planned' && <button aria-label={`Edit ${meal.recipeName} on ${date}`} onClick={() => setEditor({ date, slot: slot.id, meal, version: plan!.version })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-emerald-700 dark:hover:bg-slate-800"><FiEdit2 /></button>}</div></> : <button aria-label={`Plan ${slot.label.toLowerCase()} for ${date}`} onClick={() => setEditor({ date, slot: slot.id, version: plan?.version ?? 0 })} className="flex min-h-16 flex-1 items-center justify-center gap-2 text-xs font-semibold text-slate-400 transition hover:text-emerald-600"><FiPlus />Add meal</button>}
+    return <div key={slot.id} className={`flex min-h-40 min-w-0 flex-col rounded-2xl xl:h-56 border p-3 transition-all duration-200 ${meal ? meal.status === 'cooked' ? 'border-emerald-200 bg-emerald-50/60 hover:shadow-md dark:border-emerald-900 dark:bg-emerald-950/20' : 'border-slate-200 bg-white hover:border-emerald-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-900' : 'border-dashed border-slate-200 bg-slate-50/70 hover:border-emerald-300 dark:border-slate-800 dark:bg-slate-900/30'}`}>
+      <div className="mb-2 flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400"><slot.icon />{slot.label}</span>{meal?.status === 'cooked' && <FiCheck className="shrink-0 text-emerald-600" />}</div>
+      {meal ? <>
+        {meal.currentMatch?.kind && <RecipeArt kind={meal.currentMatch.kind} className="mb-2 h-14 w-full rounded-xl object-cover" />}
+        <button onClick={() => showDetails(meal)} className="line-clamp-2 min-h-9 shrink-0 text-left text-xs sm:text-sm font-bold leading-snug text-slate-800 hover:text-emerald-700 dark:text-slate-100 dark:hover:text-emerald-300 cursor-pointer">{meal.recipeName}</button>
+        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-400"><FiUsers />{meal.servings} {meal.servings === 1 ? 'serving' : 'servings'}</p>
+        <div className="mt-auto flex items-center justify-between gap-1 pt-2"><span className={`text-[10px] font-semibold ${meal.status === 'cooked' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'}`}>{meal.status === 'cooked' ? 'Cooked' : 'Planned'}</span>{meal.status === 'planned' && <button aria-label={`Edit ${meal.recipeName} on ${date}`} onClick={() => setEditor({ date, slot: slot.id, meal, version: plan!.version })} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-emerald-700 dark:hover:bg-slate-800 cursor-pointer"><FiEdit2 /></button>}</div>
+      </> : <button aria-label={`Plan ${slot.label.toLowerCase()} for ${date}`} onClick={() => setEditor({ date, slot: slot.id, version: plan?.version ?? 0 })} className="flex min-h-16 flex-1 items-center justify-center gap-2 text-xs font-semibold text-slate-400 transition hover:text-emerald-600 cursor-pointer"><FiPlus />Add meal</button>}
     </div>;
   };
   return <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
@@ -103,7 +114,7 @@ export default function MealPlanner() {
         </section>
       </>}
     </div>
-    {editor && <MealEditor key={editor.meal?.id || `${editor.date}:${editor.slot}`} week={week} version={editor.version} recipes={recipes} meal={editor.meal} date={editor.date} slot={editor.slot} onClose={() => setEditor(null)} onSave={saveMeal} onRemove={removeMeal} />}
+    {editor && <MealEditor key={editor.meal?.id || `${editor.date}:${editor.slot}`} week={week} version={editor.version} recipes={recipes} meal={editor.meal} date={editor.date} slot={editor.slot} onClose={() => setEditor(null)} onSave={saveMeal} onCopy={copyMeal} onRemove={removeMeal} />}
     {selected && <RecipeDetails key={selected.id} recipe={selected.currentMatch} busy={busy} refreshing={loading} error={actionError} notice={selected.status === 'cooked' ? 'This meal is already recorded. Its ingredients will not be deducted again.' : `${dateLabel(selected.date, { weekday: 'long', month: 'short', day: 'numeric' })} · ${selected.slot}`} retryRecording={false} cooked={selected.status === 'cooked'} hideShopping onClose={() => { if (!active.current) setDetailId(null); }} onCook={cook} onShop={() => {}} />}
   </div>;
 }
