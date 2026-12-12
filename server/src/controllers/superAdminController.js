@@ -113,7 +113,7 @@ export const getPlatformStats = async (req, res) => {
     console.error('getPlatformStats error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to retrieve platform telemetry: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -125,7 +125,7 @@ export const getAllKitchens = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page || '1', 10));
     const limit = Math.max(1, Math.min(100, parseInt(req.query.limit || '15', 10)));
-    const search = String(req.query.search || '').trim();
+    const search = String(req.query.search || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     const query = {};
     if (search) {
@@ -201,7 +201,7 @@ export const getAllKitchens = async (req, res) => {
     console.error('getAllKitchens error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to fetch kitchens: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -248,7 +248,7 @@ export const inspectKitchen = async (req, res) => {
     console.error('inspectKitchen error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to inspect kitchen: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -288,7 +288,7 @@ export const deleteKitchenAsSuperAdmin = async (req, res) => {
     console.error('deleteKitchenAsSuperAdmin error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to delete kitchen: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -300,7 +300,7 @@ export const getAllUsers = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page || '1', 10));
     const limit = Math.max(1, Math.min(100, parseInt(req.query.limit || '15', 10)));
-    const search = String(req.query.search || '').trim();
+    const search = String(req.query.search || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const roleFilter = String(req.query.role || '').trim();
 
     const query = {};
@@ -338,7 +338,7 @@ export const getAllUsers = async (req, res) => {
     console.error('getAllUsers error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to fetch users: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -378,7 +378,7 @@ export const toggleUserSuspension = async (req, res) => {
     console.error('toggleUserSuspension error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to toggle user suspension: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -420,7 +420,7 @@ export const updateUserRole = async (req, res) => {
     console.error('updateUserRole error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to update user role: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -460,7 +460,7 @@ export const getAuditLogs = async (req, res) => {
     console.error('getAuditLogs error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to retrieve audit logs: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -476,7 +476,7 @@ export const getPlatformSettings = async (req, res) => {
     }
     return res.status(200).json({ isSuccess: true, settings });
   } catch (err) {
-    return res.status(500).json({ isSuccess: false, message: err.message });
+    return res.status(500).json({ isSuccess: false, message: 'Unable to complete this request. Please try again.' });
   }
 };
 
@@ -509,7 +509,7 @@ export const updatePlatformSettings = async (req, res) => {
     console.error('updatePlatformSettings error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to update platform settings: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };
@@ -551,7 +551,7 @@ export const triggerSystemCleanup = async (req, res) => {
     console.error('triggerSystemCleanup error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'System cleanup failed: ' + err.message,
+      message: 'Unable to complete this request. Please try again.',
     });
   }
 };

@@ -17,7 +17,7 @@ export async function coverShopping({ kitchenId, rows, items, session, notes }) 
       const updated = await ShoppingItem.findOneAndUpdate(
         { _id: existing._id, kitchenId, isBought: false },
         { $inc: { neededQuantity: amountInUnit(deficit, row.unit, existing.unit) } },
-        { new: true, session, runValidators: true }
+        { returnDocument: 'after', session, runValidators: true }
       );
       if (!updated) throw fail('Your shopping list changed. Try again.', 409);
       changed.push(updated);

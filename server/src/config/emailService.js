@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
 /**
  * Generate standard HTML email template for CookTrack OTP
@@ -10,7 +11,7 @@ const getOtpEmailHtml = (otp, userName = 'Cook') => `
       <p style="color: #6b7280; font-size: 13px; margin: 4px 0 0 0; text-transform: uppercase; letter-spacing: 1px;">Smart Kitchen System</p>
     </div>
     
-    <p style="font-size: 16px; color: #1f2937;">Hello <strong>${userName}</strong>,</p>
+    <p style="font-size: 16px; color: #1f2937;">Hello <strong>${escapeHtml(userName)}</strong>,</p>
     <p style="font-size: 14px; color: #4b5563; line-height: 1.6;">
       Thank you for signing up with CookTrack! Please use the following 6-digit One-Time Password (OTP) to complete your registration and activate your kitchen account:
     </p>
@@ -166,11 +167,10 @@ export const sendOtpEmail = async (toEmail, otp, userName = 'Cook') => {
   }
 
   // 4. Fallback if no provider succeeded (e.g. Render Free Tier blocking SMTP without HTTP API configured)
-  console.warn(`[EmailService] All email providers unavailable. Returning dev/cloud fallback code for ${toEmail}`);
+  console.warn('[EmailService] Verification email could not be delivered. Check provider configuration.');
   return {
     success: false,
     provider: 'fallback',
-    devOtp: otp,
     warning: 'Cloud host blocked outbound SMTP traffic. Configure RESEND_API_KEY in server environment for automated delivery.',
   };
 };

@@ -10,7 +10,7 @@ export async function consumeRecipe({ kitchenId, recipe, items, session, user, r
     const updated = await KitchenItem.updateOne(
       { _id: allocation.itemId, kitchenId, quantity: { $gte: allocation.quantity } },
       [{ $set: { quantity: { $round: [{ $subtract: ['$quantity', allocation.quantity] }, 6] }, __v: { $add: [{ $ifNull: ['$__v', 0] }, 1] }, updatedAt: '$$NOW' } }],
-      { session }
+      { session, updatePipeline: true }
     );
     if (updated.modifiedCount !== 1) throw fail('Stock changed while this meal was being recorded. Refresh and try again.', 409);
   }

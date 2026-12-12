@@ -15,7 +15,7 @@ export const authMiddleware = async (req, res, next) => {
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
     // attach user data to req.user
     const user = await User.findById(decoded.Id || decoded.id).select('kitchenId role isSuspended userName').lean();

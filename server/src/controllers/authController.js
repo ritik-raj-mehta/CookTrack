@@ -8,7 +8,8 @@ import Otp from '../models/Otp.js';
 import { sendOtpEmail } from '../config/emailService.js';
 
 const getRefreshSecret = () => {
-  return process.env.JWT_REFRESH_SECRET || (process.env.JWT_SECRET + '_refresh_secret_key');
+  if (!process.env.JWT_REFRESH_SECRET) throw new Error('JWT_REFRESH_SECRET is required.');
+  return process.env.JWT_REFRESH_SECRET;
 };
 
 const createAccessToken = (payload) => {
@@ -74,7 +75,7 @@ const clearAuthCookies = (res) => {
 const createToken = createAccessToken;
 
 const generateOtpCode = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 };
 
 const registerUser = async (req, res) => {
@@ -125,10 +126,6 @@ const registerUser = async (req, res) => {
       expiresAt,
     });
 
-    console.log(`\n========================================`);
-    console.log(`🔑 [CookTrack Local OTP] For ${cleanEmail}: ${otpCode}`);
-    console.log(`========================================\n`);
-
     // Send email using emailService (supports Resend HTTP API, Brevo, and SMTP with fast timeout)
     let emailResult = null;
     try {
@@ -138,10 +135,7 @@ const registerUser = async (req, res) => {
     }
 
     const emailSent = emailResult && emailResult.success;
-    const isDev = process.env.NODE_ENV !== 'production';
-    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || 'ritikmehta9835@gmail.com').toLowerCase();
-    const isAdminEmail = cleanEmail === superAdminEmail;
-    const allowDevAutoFill = isDev && isAdminEmail;
+    if (!emailSent) return res.status(503).json({ isSuccess: false, message: 'Verification email could not be delivered. Please try again later.' });
 
     return res.json({
       isSuccess: true,
@@ -150,14 +144,14 @@ const registerUser = async (req, res) => {
       message: emailSent
         ? 'Verification code sent to your email. Please check your inbox (and spam folder) to complete signup.'
         : 'Verification code generated! Please enter the code below to complete signup.',
-      devOtp: allowDevAutoFill ? otpCode : null,
-      warning: allowDevAutoFill ? 'Local Admin Mode: Direct auto-fill code provided for platform administrator.' : null,
+      devOtp: null,
+      warning: null,
     });
   } catch (err) {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -221,10 +215,6 @@ const registerToKitchen = async (req, res) => {
       expiresAt,
     });
 
-    console.log(`\n========================================`);
-    console.log(`🔑 [CookTrack Local OTP] For ${cleanEmail}: ${otpCode}`);
-    console.log(`========================================\n`);
-
     // Send email using emailService (supports Resend HTTP API, Brevo, and SMTP with fast timeout)
     let emailResult = null;
     try {
@@ -234,10 +224,7 @@ const registerToKitchen = async (req, res) => {
     }
 
     const emailSent = emailResult && emailResult.success;
-    const isDev = process.env.NODE_ENV !== 'production';
-    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || 'ritikmehta9835@gmail.com').toLowerCase();
-    const isAdminEmail = cleanEmail === superAdminEmail;
-    const allowDevAutoFill = isDev && isAdminEmail;
+    if (!emailSent) return res.status(503).json({ isSuccess: false, message: 'Verification email could not be delivered. Please try again later.' });
 
     return res.json({
       isSuccess: true,
@@ -247,14 +234,14 @@ const registerToKitchen = async (req, res) => {
       message: emailSent
         ? 'Verification code sent to your email. Please check your inbox (and spam folder) to join kitchen.'
         : 'Verification code generated! Please enter the code below to join kitchen.',
-      devOtp: allowDevAutoFill ? otpCode : null,
-      warning: allowDevAutoFill ? 'Local Admin Mode: Direct auto-fill code provided for platform administrator.' : null,
+      devOtp: null,
+      warning: null,
     });
   } catch (err) {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -276,7 +263,7 @@ const verifyOtpAndRegister = async (req, res) => {
       });
     }
 
-    const otpRecord = await Otp.findOne({ email: cleanEmail });
+    const otpRecord = await Otp.findOneAndUpdate({ email: cleanEmail, expiresAt: { $gt: new Date() }, attempts: { $lt: 5 } }, { $inc: { attempts: 1 } }, { returnDocument: 'after' });
     if (!otpRecord) {
       return res.status(400).json({
         isSuccess: false,
@@ -284,32 +271,15 @@ const verifyOtpAndRegister = async (req, res) => {
       });
     }
 
-    if (new Date() > otpRecord.expiresAt) {
-      await Otp.deleteMany({ email: cleanEmail });
-      return res.status(400).json({
-        isSuccess: false,
-        message: 'Verification code has expired. Please request a new code.'
-      });
-    }
-
     if (otpRecord.otp !== cleanOtp) {
-      otpRecord.attempts = (otpRecord.attempts || 0) + 1;
-      if (otpRecord.attempts >= 5) {
-        await Otp.deleteMany({ email: cleanEmail });
-        return res.status(400).json({
-          isSuccess: false,
-          message: 'Maximum verification attempts exceeded. Please request a new code.'
-        });
-      }
-      await otpRecord.save();
-      return res.status(400).json({
-        isSuccess: false,
-        message: `Invalid verification code. ${5 - otpRecord.attempts} attempt(s) remaining.`
-      });
+      if (otpRecord.attempts >= 5) await Otp.deleteOne({ _id: otpRecord._id, otp: otpRecord.otp });
+      return res.status(400).json({ isSuccess: false, message: 'Invalid or expired verification code.' });
     }
+    const claimed = await Otp.findOneAndDelete({ _id: otpRecord._id, otp: cleanOtp, expiresAt: { $gt: new Date() }, attempts: { $lte: 5 } });
+    if (!claimed) return res.status(400).json({ isSuccess: false, message: 'Verification code already used or expired. Request a new code.' });
 
     // OTP is valid! Retrieve signup data
-    const { signupData } = otpRecord;
+    const { signupData } = claimed;
 
     // Check if user somehow was registered in between
     const existing = await User.findOne({ userEmail: cleanEmail });
@@ -401,14 +371,13 @@ const verifyOtpAndRegister = async (req, res) => {
       userId: user._id.toString(),
       accessToken,
       token: accessToken,
-      refreshToken,
       message: 'Email verified successfully! Welcome to your kitchen.'
     });
   } catch (err) {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -438,12 +407,9 @@ const resendOtp = async (req, res) => {
 
     const newOtp = generateOtpCode();
     otpRecord.otp = newOtp;
+    otpRecord.attempts = 0;
     otpRecord.expiresAt = new Date(Date.now() + 10 * 60 * 1000);
     await otpRecord.save();
-
-    console.log(`\n========================================`);
-    console.log(`🔑 [CookTrack Local OTP RESEND] For ${cleanEmail}: ${newOtp}`);
-    console.log(`========================================\n`);
 
     let emailResult = null;
     try {
@@ -453,24 +419,21 @@ const resendOtp = async (req, res) => {
     }
 
     const emailSent = emailResult && emailResult.success;
-    const isDev = process.env.NODE_ENV !== 'production';
-    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || 'ritikmehta9835@gmail.com').toLowerCase();
-    const isAdminEmail = cleanEmail === superAdminEmail;
-    const allowDevAutoFill = isDev && isAdminEmail;
+    if (!emailSent) return res.status(503).json({ isSuccess: false, message: 'Verification email could not be delivered. Please try again later.' });
 
     return res.json({
       isSuccess: true,
       message: emailSent
         ? 'A new verification code has been sent to your email.'
         : 'A new verification code has been generated.',
-      devOtp: allowDevAutoFill ? newOtp : null,
-      warning: allowDevAutoFill ? 'Local Admin Mode: Direct auto-fill code provided for platform administrator.' : null,
+      devOtp: null,
+      warning: null,
     });
   } catch (err) {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -482,16 +445,10 @@ const loginUser = async (req, res) => {
 
   try {
     const cleanEmail = String(userEmail || '').trim().toLowerCase();
-    const user = await User.findOne({
-      $or: [
-        { userEmail: cleanEmail },
-        { userEmail: new RegExp(`^${cleanEmail}$`, 'i') }
-      ]
-    });
+    const user = await User.findOne({ userEmail: cleanEmail });
     if (!user) {
-      return res
-        .status(404)
-        .json({ isSuccess: false, message: 'No account found with this email address. Please sign up or check your credentials.' });
+      await bcrypt.compare(userPassword, '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi');
+      return res.status(400).json({ isSuccess: false, message: 'Invalid email or password.' });
     }
 
     const isPasswordValid = await bcrypt.compare(
@@ -501,7 +458,7 @@ const loginUser = async (req, res) => {
     if (!isPasswordValid) {
       return res
         .status(400)
-        .json({ isSuccess: false, message: 'Invalid password' });
+        .json({ isSuccess: false, message: 'Invalid email or password.' });
     }
 
     if (user.isSuspended) {
@@ -512,7 +469,7 @@ const loginUser = async (req, res) => {
     }
 
     // Auto-sync SuperAdmin role for designated owner email
-    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || 'ritikmehta9835@gmail.com').toLowerCase();
+    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || '').toLowerCase();
     if (user.userEmail && user.userEmail.toLowerCase() === superAdminEmail && user.role !== 'SuperAdmin') {
       user.role = 'SuperAdmin';
     }
@@ -546,14 +503,13 @@ const loginUser = async (req, res) => {
       id: user._id.toString(),
       accessToken,
       token: accessToken,
-      refreshToken,
       expiresAt: new Date(Date.now() + accessMinutes * 60 * 1000)
     });
   } catch (err) {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred : ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -577,7 +533,7 @@ const refreshAccessToken = async (req, res) => {
 
     let decoded;
     try {
-      decoded = jwt.verify(token, getRefreshSecret());
+      decoded = jwt.verify(token, getRefreshSecret(), { algorithms: ['HS256'] });
     } catch (err) {
       clearAuthCookies(res);
       return res.status(403).json({
@@ -588,7 +544,7 @@ const refreshAccessToken = async (req, res) => {
 
     // Verify user exists and token matches database record
     const user = await User.findById(decoded.Id);
-    if (!user || user.refreshToken !== token) {
+    if (!user || user.isSuspended || user.refreshToken !== token) {
       clearAuthCookies(res);
       return res.status(403).json({
         isSuccess: false,
@@ -617,7 +573,7 @@ const refreshAccessToken = async (req, res) => {
     console.error('Refresh token error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -639,7 +595,7 @@ const getMe = async (req, res) => {
     }
 
     // Auto-sync SuperAdmin role for designated owner email
-    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || 'ritikmehta9835@gmail.com').toLowerCase();
+    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || '').toLowerCase();
     if (user.userEmail && user.userEmail.toLowerCase() === superAdminEmail && user.role !== 'SuperAdmin') {
       user.role = 'SuperAdmin';
       await user.save();
@@ -656,23 +612,25 @@ const getMe = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
 
 const logout = async (req, res) => {
   try {
-    const token = req.cookies?.accessToken || req.cookies?.jwt;
-    if (token) {
-      try {
-        const decoded = jwt.decode(token);
-        if (decoded?.Id) {
-          await User.findByIdAndUpdate(decoded.Id, { refreshToken: null });
-        }
-      } catch (e) {
-        // ignore decode error on logout
+    const refresh = req.cookies?.refreshToken;
+    const access = req.cookies?.accessToken || req.cookies?.jwt || req.headers.authorization?.replace(/^Bearer /, '');
+    try {
+      if (refresh) {
+        const decoded = jwt.verify(refresh, getRefreshSecret(), { algorithms: ['HS256'] });
+        await User.updateOne({ _id: decoded.Id, refreshToken: refresh }, { $set: { refreshToken: null } });
+      } else if (access) {
+        const decoded = jwt.verify(access, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+        await User.updateOne({ _id: decoded.Id }, { $set: { refreshToken: null } });
       }
+    } catch {
+      // Invalid/expired cookies may be cleared, but never authorize database writes.
     }
 
     clearAuthCookies(res);
@@ -681,7 +639,7 @@ const logout = async (req, res) => {
     console.error("❌ Logout error:", err);
     return res.status(500).json({
       isSuccess: false,
-      message: err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -698,7 +656,7 @@ const updateExpiryReminders = async (req, res, next) => {
   const { enabled, daysAhead } = req.body || {};
   if (typeof enabled !== 'boolean' || ![1, 3, 7, 14].includes(daysAhead)) return res.status(400).json({ isSuccess: false, message: 'Choose a reminder window of 1, 3, 7, or 14 days.' });
   try {
-    const user = await User.findByIdAndUpdate(req.user.Id, { $set: { expiryReminders: { enabled, daysAhead } } }, { new: true, runValidators: true }).select('expiryReminders');
+    const user = await User.findByIdAndUpdate(req.user.Id, { $set: { expiryReminders: { enabled, daysAhead } } }, { returnDocument: 'after', runValidators: true }).select('expiryReminders');
     if (!user) return res.status(404).json({ isSuccess: false, message: 'Account not found.' });
     return res.json({ isSuccess: true, preferences: user.expiryReminders });
   } catch (error) { next(error); }

@@ -15,7 +15,7 @@ export const superAdminAuth = async (req, res, next) => {
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     const userId = decoded.id || decoded.userId || decoded.Id;
 
     if (!userId) {
@@ -42,7 +42,7 @@ export const superAdminAuth = async (req, res, next) => {
     }
 
     // Recognized SuperAdmin email check (from env or primary owner)
-    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || 'ritikmehta9835@gmail.com').toLowerCase();
+    const superAdminEmail = (process.env.SUPERADMIN_EMAIL || '').toLowerCase();
     const isOwnerEmail = user.userEmail && user.userEmail.toLowerCase() === superAdminEmail;
 
     if (user.role !== 'SuperAdmin' && !isOwnerEmail) {

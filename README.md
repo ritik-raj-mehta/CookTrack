@@ -4,7 +4,32 @@ CookTrack is a modern, collaborative kitchen inventory, pantry tracking, and gro
 
 It empowers households, shared apartments, and culinary teams to manage inventory in real time, track expiration dates, eliminate food waste, and coordinate grocery shopping collaboratively.
 
-### Latest release: Weekly meal planning & family recipes
+### Latest release: Security and performance hardening
+
+- Separate rate limits protect login, OTP delivery/verification, token refresh, authenticated writes, recipe/planner/analytics requests, and administrator actions. Rejections return HTTP 429, `Retry-After`, and a JSON `retryAfter` in seconds. OPTIONS preflights do not consume quotas.
+- Production uses atomic, namespaced MongoDB rate counters with hashed keys and TTL cleanup. Limits persist across API restarts and instances; a counter-store failure fails closed. Development uses in-memory counters. Existing database access must allow the `ratelimits` collection and its TTL index.
+
+| Operation | Limit |
+|---|---|
+| All API requests | 600 / IP / 15 minutes |
+| Login | 20 / IP / 15 minutes; 10 failed attempts / email / 15 minutes |
+| Register, join, resend OTP (shared quota) | 10 / IP / hour; 3 / email / 15 minutes; 60-second email cooldown |
+| Verify OTP | 20 / IP / 15 minutes; 10 / email / 15 minutes; at most 5 guesses per stored code |
+| Refresh access token | 60 / IP / 15 minutes |
+| Member writes | 60 / authenticated account / minute |
+| Recipe, planner, analytics, admin operations | 30 / authenticated account / minute |
+| Admin writes | Additional 10 / authenticated account / minute |
+
+- Only exact origins in `CLIENT_URL` are trusted in production, including each permitted preview deployment explicitly. Arbitrary `*.vercel.app` origins are rejected. Cookie-authenticated writes need an allowed `Origin`; originless tools can use bearer tokens. Browser preflights remain supported. JSON bodies are limited to 128 KB, deeply nested/operator-bearing fields are rejected, and private API responses use `no-store`.
+- Authentication uses literal email lookup, generic login failures, cryptographically random OTPs, atomic attempt limits and one-time verification claims. OTPs are never returned or logged. Email delivery failure returns 503. Refresh credentials remain in HttpOnly cookies; suspended accounts cannot refresh; logout verifies signatures before revoking sessions. Unexpected server errors no longer expose database/internal exception messages. HTML email greetings are escaped.
+- Vercel frontend headers add CSP, framing restrictions, MIME sniffing protection, referrer/permissions policies, and HSTS. The CSP permits HTTPS API connections for the configured backend and Google Fonts; API CORS separately restricts exact client origins. Deploying these headers requires a normal frontend redeploy.
+- Stable React and Redux dependencies are split into separately cacheable chunks. Feature pages and PDF export remain lazy-loaded. After the dependency patches, the main entry chunk is approximately 473 KB (previously 668 KB), with no Vite chunk-size warning. Refresh requests have a timeout and queued requests retry at most once.
+
+**Deployment configuration:** use Node.js **22.18 or later**, `npm ci` in each package, and `NODE_ENV=production` on the API. Set `CLIENT_URL` to exact HTTPS frontend origins and distinct, random `JWT_SECRET` / `JWT_REFRESH_SECRET` values of at least 32 characters. Set `SUPERADMIN_EMAIL` explicitly only if owner-email promotion is needed; there is no built-in owner address. Configure a working email provider for signup. `TRUST_PROXY` defaults to `false`; use `1` only if every request passes through exactly one trusted proxy that overwrites forwarding headers, or specify trusted proxy addresses/subnets. Incorrect proxy trust can merge quotas or enable spoofing. The existing deployment environment and live database have not been modified.
+
+The server now uses Mongoose 9 and the patched MongoDB driver. Stock and rate-limit update pipelines explicitly opt in as required by Mongoose 9; existing documents do not need a schema migration. `npm run dev` uses Node's built-in watcher. Run `npm test` in each package, `npm run test:integration` in `server`, and `npm run lint` / `npm run build` in `client`. Integration tests use the production app middleware with disposable local servers/databases, never `.env` or the live database. Dependency lockfiles include the security patches; `npm audit` reports are a point-in-time check, not a guarantee of security.
+
+### Previous release: Weekly meal planning & family recipes
 
 - `/meal-planner` provides a Monday–Sunday schedule with breakfast, lunch, and dinner, adjustable servings, week navigation, and add/edit/remove forms. Desktop shows the full week; smaller screens use day tabs. The mobile Plan tab, sidebar, and recipe page link to it.
 - Weekly requirements allocate pantry stock across meals in date order, excluding stock that expires before the meal. Pending purchases are allocated once. **Build weekly shopping list** adds only the remaining shortages; it does not remove items if a meal is later changed or removed.

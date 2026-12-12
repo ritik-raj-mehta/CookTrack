@@ -3,32 +3,29 @@
   "version": "1.0.0",
   "description": "",
   "main": "src/server.js",
+  "engines": { "node": ">=22.18.0" },
   "dependencies": {
     "bcrypt": "^6.0.0",
-    "bcryptjs": "^3.0.3",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
-    "daemon": "^1.1.0",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
-    "init": "^0.1.2",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.20.0",
+    "mongoose": "^9.13.4",
     "nodemailer": "^10.2.1"
   },
   "scripts": {
     "test": "node --test",
-    "test:integration": "node --test integration/run.js",
+    "test:integration": "node --test integration/run.js integration/security.js",
     "preview:integration": "node integration/preview.js",
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "node --watch src/server.js"
   },
   "devDependencies": {
-    "mongodb-memory-server": "^10.4.3",
-    "nodemon": "^3.1.10"
+    "mongodb-memory-server": "^12.0.0"
   },
   "keywords": [],
   "author": "",

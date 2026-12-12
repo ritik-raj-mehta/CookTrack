@@ -1,26 +1,30 @@
 import express from 'express';
 import authCtrl from '../controllers/authController.js';
 import authMiddleware from '../middleware/auth.js';
+import { createAuthLimits } from '../middleware/rateLimits.js';
+import { validateAuthInput } from '../middleware/authInput.js';
 
 const router = express.Router();
+const limits = createAuthLimits();
+router.use(validateAuthInput);
 
 // Register a new user
-router.post('/register', authCtrl.registerUser);
+router.post('/register', ...limits.send, authCtrl.registerUser);
 
 // Register user to a kitchen
-router.post('/registerToKitchen', authCtrl.registerToKitchen);
+router.post('/registerToKitchen', ...limits.send, authCtrl.registerToKitchen);
 
 // Verify OTP and complete signup
-router.post('/verify-otp', authCtrl.verifyOtpAndRegister);
+router.post('/verify-otp', ...limits.verify, authCtrl.verifyOtpAndRegister);
 
 // Resend OTP
-router.post('/resend-otp', authCtrl.resendOtp);
+router.post('/resend-otp', ...limits.send, authCtrl.resendOtp);
 
 // Login user
-router.post('/login', authCtrl.loginUser);
+router.post('/login', ...limits.login, authCtrl.loginUser);
 
 // Refresh access token
-router.post('/refresh-token', authCtrl.refreshAccessToken);
+router.post('/refresh-token', limits.refresh, authCtrl.refreshAccessToken);
 
 // Get logged-in user's profile
 router.get('/me', authMiddleware, authCtrl.getMe);

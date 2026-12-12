@@ -99,7 +99,7 @@ export async function saveCustomRecipe(req, res) {
     if (!existing) throw fail('Saved recipe not found.', 404);
     if (existing.createdBy !== req.user.Id && !['KitchenAdmin', 'SuperAdmin'].includes(req.user.role)) throw fail('Only the recipe author or a kitchen admin can edit it.', 403);
     if (!Number.isInteger(req.body.version) || req.body.version !== existing.__v) throw fail('This recipe changed. Refresh it before editing.', 409);
-    const updated = await CustomRecipe.findOneAndUpdate({ _id: existing._id, kitchenId, __v: req.body.version }, { $set: data, $inc: { __v: 1 } }, { new: true, runValidators: true });
+    const updated = await CustomRecipe.findOneAndUpdate({ _id: existing._id, kitchenId, __v: req.body.version }, { $set: data, $inc: { __v: 1 } }, { returnDocument: 'after', runValidators: true });
     if (!updated) throw fail('This recipe changed. Refresh it before editing.', 409);
     return res.json({ isSuccess: true, data: asRecipe(updated), message: 'Recipe updated. Existing planned meals keep their saved version.' });
   } catch (error) { return handleError(error, res); }

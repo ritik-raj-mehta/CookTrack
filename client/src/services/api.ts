@@ -45,6 +45,7 @@ apiClient.interceptors.response.use(
       !originalRequest.url?.includes("/api/auth/refresh-token") &&
       !originalRequest.url?.includes("/api/auth/verify-otp")
     ) {
+      originalRequest._retry = true;
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
@@ -53,14 +54,13 @@ apiClient.interceptors.response.use(
           .catch((err) => Promise.reject(err));
       }
 
-      originalRequest._retry = true;
       isRefreshing = true;
 
       try {
         const refreshRes = await axios.post(
           `${API_BASE}/api/auth/refresh-token`,
           {},
-          { withCredentials: true }
+          { withCredentials: true, timeout: 15000 }
         );
 
         if (refreshRes.data?.isSuccess) {

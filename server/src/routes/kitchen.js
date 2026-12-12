@@ -1,3 +1,4 @@
+import { writeLimiter, expensiveLimiter } from '../middleware/rateLimits.js';
 import { getMealPlan, addPlannedMeal, updatePlannedMeal, shopForWeek, cookPlannedMeal } from '../controllers/mealPlanController.js';
 import express from 'express';
 import kitchenCtrl from '../controllers/kitchenController.js';
@@ -8,17 +9,18 @@ const router = express.Router();
 
 // Apply authMiddleware globally to all kitchen routes
 router.use(authMiddleware);
+router.use(writeLimiter);
 router.post('/saved-recipes/:kitchenId', verifyKitchenAccess, saveCustomRecipe);
 router.put('/saved-recipes/:kitchenId/:recipeId', verifyKitchenAccess, saveCustomRecipe);
-router.get('/meal-plans/:kitchenId/:weekStart', verifyKitchenAccess, getMealPlan);
+router.get('/meal-plans/:kitchenId/:weekStart', verifyKitchenAccess, expensiveLimiter, getMealPlan);
 router.post('/meal-plans/:kitchenId/:weekStart/meals', verifyKitchenAccess, addPlannedMeal);
 router.patch('/meal-plans/:kitchenId/:weekStart/meals/:mealId', verifyKitchenAccess, updatePlannedMeal);
 router.delete('/meal-plans/:kitchenId/:weekStart/meals/:mealId', verifyKitchenAccess, updatePlannedMeal);
-router.post('/meal-plans/:kitchenId/:weekStart/shopping', verifyKitchenAccess, shopForWeek);
-router.post('/meal-plans/:kitchenId/:weekStart/meals/:mealId/cook', verifyKitchenAccess, cookPlannedMeal);
-router.get('/recipes/:kitchenId', verifyKitchenAccess, getRecipes);
-router.post('/recipes/:kitchenId/:recipeId/shopping', verifyKitchenAccess, addMissingIngredients);
-router.post('/recipes/:kitchenId/:recipeId/cook', verifyKitchenAccess, cookRecipe);
+router.post('/meal-plans/:kitchenId/:weekStart/shopping', verifyKitchenAccess, expensiveLimiter, shopForWeek);
+router.post('/meal-plans/:kitchenId/:weekStart/meals/:mealId/cook', verifyKitchenAccess, expensiveLimiter, cookPlannedMeal);
+router.get('/recipes/:kitchenId', verifyKitchenAccess, expensiveLimiter, getRecipes);
+router.post('/recipes/:kitchenId/:recipeId/shopping', verifyKitchenAccess, expensiveLimiter, addMissingIngredients);
+router.post('/recipes/:kitchenId/:recipeId/cook', verifyKitchenAccess, expensiveLimiter, cookRecipe);
 
 // Apply verifyKitchenAccess to ensure cross-kitchen authorization
 router.get('/kitchen/:kitchenId/:Id', verifyKitchenAccess, kitchenCtrl.getKitchen);
@@ -53,7 +55,7 @@ router.delete('/removeMember/:kitchenId/:targetUserId', verifyKitchenAccess, kit
 
 router.patch('/makeAdmin/:kitchenId/:targetUserId', verifyKitchenAccess, kitchenCtrl.makeMemberAdmin);
 
-router.get('/analytics/:kitchenId', verifyKitchenAccess, kitchenCtrl.getKitchenAnalytics);
+router.get('/analytics/:kitchenId', verifyKitchenAccess, expensiveLimiter, kitchenCtrl.getKitchenAnalytics);
 router.post('/item-action/:kitchenId/:itemId', verifyKitchenAccess, kitchenCtrl.logItemAction);
 
 export default router;

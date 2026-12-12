@@ -98,7 +98,7 @@ const addItemsToKitchen = async (req, res) => {
             notes: notes || source.notes
           }
         },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       );
       if (!item) return res.status(409).json({ isSuccess: false, message: "The pantry item changed. Please try again." });
     } else {
@@ -143,7 +143,7 @@ const addItemsToKitchen = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -220,7 +220,7 @@ const addShoppingItemsToKitchen = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -257,7 +257,7 @@ const getKitchen = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occur : ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -279,7 +279,7 @@ const getAllKitchenItemsByKitchenId = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occur : ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -314,7 +314,7 @@ const getKitchenMembers = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -350,7 +350,7 @@ const deleteKitchenItem = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -395,7 +395,7 @@ const updateKitchenItem = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -417,7 +417,7 @@ const getAllShoppingItemsByKitchenId = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -446,7 +446,7 @@ const toggleShoppingItemBought = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -477,7 +477,7 @@ const deleteShoppingItem = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -525,7 +525,7 @@ const updateShoppingItem = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -602,7 +602,7 @@ const leaveKitchen = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -676,7 +676,7 @@ const deleteWholeKitchen = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -755,7 +755,7 @@ const removeMemberFromKitchen = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -814,7 +814,7 @@ const makeMemberAdmin = async (req, res) => {
     console.error(err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Exception Occurred: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -1027,7 +1027,7 @@ const getKitchenAnalytics = async (req, res) => {
     console.error('Analytics Error:', err);
     return res.status(500).json({
       isSuccess: false,
-      message: 'Failed to retrieve analytics: ' + err.message
+      message: 'Unable to complete this request. Please try again.'
     });
   }
 };
@@ -1048,7 +1048,7 @@ const logItemAction = async (req, res) => {
     const updated = await KitchenItem.findOneAndUpdate(
       { _id: itemId, kitchenId, quantity: { $gte: amount }, __v: item.__v },
       [{ $set: { quantity: { $round: [{ $subtract: ['$quantity', amount] }, 6] }, __v: { $add: [{ $ifNull: ['$__v', 0] }, 1] }, updatedAt: '$$NOW' } }],
-      { new: true }
+      { returnDocument: 'after', updatePipeline: true }
     );
     if (!updated) return res.status(409).json({ isSuccess: false, message: 'Not enough stock, or this item changed. Refresh and try again.' });
     let log;

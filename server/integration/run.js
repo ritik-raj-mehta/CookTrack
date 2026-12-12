@@ -2,13 +2,13 @@ import { before, after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import express from 'express';
-import cookieParser from 'cookie-parser';
+import { createApp } from '../src/app.js';
+import RateLimit from '../src/models/RateLimit.js';
+import Otp from '../src/models/Otp.js';
+import { MongoRateLimitStore } from '../src/services/rateLimitStore.js';
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import authRoutes from '../src/routes/auth.js';
-import kitchenRoutes from '../src/routes/kitchen.js';
 import User from '../src/models/User.js';
 import Kitchen from '../src/models/Kitchen.js';
 import KitchenItem from '../src/models/KitchenItem.js';
@@ -18,10 +18,14 @@ import CookingSession from '../src/models/CookingSession.js';
 import CustomRecipe from '../src/models/CustomRecipe.js';
 import WeeklyPlan from '../src/models/WeeklyPlan.js';
 import { randomUUID } from 'node:crypto';
+import bcrypt from 'bcrypt';
+import express from 'express';
+import { createLimiter } from '../src/middleware/rateLimits.js';
 
 // Never reads .env or accepts a database URI: every write goes to this disposable instance.
 let database, server, base, user, otherUser, token;
 process.env.JWT_SECRET = 'cooktrack-isolated-integration-test-secret';
+process.env.JWT_REFRESH_SECRET = 'cooktrack-isolated-refresh-test-secret';
 const auth = () => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
 async function api(path, method = 'GET', body) {
   const response = await fetch(`${base}${path}`, { method, headers: auth(), body: body === undefined ? undefined : JSON.stringify(body) });
@@ -35,11 +39,8 @@ async function stock(fields = {}) {
 before(async () => {
   database = await MongoMemoryReplSet.create({ binary: { version: '7.0.24', downloadDir: fileURLToPath(new URL('../node_modules/.cache/mongodb-binaries', import.meta.url)) }, replSet: { count: 1, storageEngine: 'wiredTiger' } });
   await mongoose.connect(database.getUri(), { dbName: 'cooktrack_isolated_integration' });
-  await Promise.all([User.init(), Kitchen.init(), KitchenItem.init(), ShoppingItem.init(), ItemLog.init(), CookingSession.init(), CustomRecipe.init(), WeeklyPlan.init()]);
-  const app = express();
-  app.use(express.json()); app.use(cookieParser());
-  app.use('/api/auth', authRoutes); app.use('/api/kitchen', kitchenRoutes);
-  app.use((error, req, res, next) => { void next; res.status(error.status || 500).json({ message: error.message }); });
+  await Promise.all([User.init(), Kitchen.init(), KitchenItem.init(), ShoppingItem.init(), ItemLog.init(), CookingSession.init(), CustomRecipe.init(), WeeklyPlan.init(), RateLimit.init(), Otp.init()]);
+  const app = createApp();
   server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
   base = `http://127.0.0.1:${server.address().port}`;
 }, { timeout: 300000 });
@@ -49,7 +50,7 @@ after(async () => {
   if (database) await database.stop();
 });
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Kitchen.deleteMany({}), KitchenItem.deleteMany({}), ShoppingItem.deleteMany({}), ItemLog.deleteMany({}), CookingSession.deleteMany({}), CustomRecipe.deleteMany({}), WeeklyPlan.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Kitchen.deleteMany({}), KitchenItem.deleteMany({}), ShoppingItem.deleteMany({}), ItemLog.deleteMany({}), CookingSession.deleteMany({}), CustomRecipe.deleteMany({}), WeeklyPlan.deleteMany({}), Otp.deleteMany({}), RateLimit.deleteMany({})]);
   [user, otherUser] = await User.create([
     { userName: 'Test Cook', userEmail: 'cook@example.test', userPassword: 'unused-test-hash', phoneNumber: '0000000000', kitchenId: 'TEST01', role: 'KitchenAdmin' },
     { userName: 'Other Cook', userEmail: 'other@example.test', userPassword: 'unused-test-hash', phoneNumber: '0000000001', kitchenId: 'OTHER1' }
@@ -63,6 +64,92 @@ test('reminder settings persist through HTTP and a fresh database read', async (
   assert.deepEqual((await api('/api/auth/expiry-reminders')).data.preferences, { enabled: false, daysAhead: 7 });
   assert.equal((await User.findById(user._id).lean()).expiryReminders.daysAhead, 7);
   assert.equal((await api('/api/auth/expiry-reminders', 'PUT', { enabled: true, daysAhead: 99 })).status, 400);
+});
+
+test('Mongo rate limits share atomic counts across instances and reset expired windows', async () => {
+  const first = new MongoRateLimitStore('integration-shared');
+  const second = new MongoRateLimitStore('integration-shared');
+  first.init({ windowMs: 60_000 }); second.init({ windowMs: 60_000 });
+  const results = await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 ? first : second).increment('test-client')));
+  assert.deepEqual(results.map(result => result.totalHits).sort((a, b) => a - b), Array.from({ length: 20 }, (_, index) => index + 1));
+  await RateLimit.updateOne({ _id: first.id('test-client') }, { $set: { resetTime: new Date(0) } });
+  assert.equal((await second.increment('test-client')).totalHits, 1);
+  await first.decrement('test-client');
+  assert.equal((await second.increment('test-client')).totalHits, 1);
+  await first.resetKey('test-client');
+  assert.equal(await RateLimit.countDocuments(), 0);
+});
+
+test('stacked Mongo limiters keep independent namespaces and enforce their HTTP budgets', async t => {
+  const app = express();
+  const first = createLimiter('test-stack-first', 2, 60_000, { store: new MongoRateLimitStore('test-stack-first') });
+  const second = createLimiter('test-stack-second', 2, 60_000, { store: new MongoRateLimitStore('test-stack-second') });
+  app.get('/limited', first, second, (req, res) => res.json({ ok: true }));
+  const listener = app.listen(0, '127.0.0.1'); await once(listener, 'listening');
+  t.after(async () => { listener.closeAllConnections(); await new Promise(resolve => listener.close(resolve)); });
+  const url = `http://127.0.0.1:${listener.address().port}/limited`;
+  assert.equal((await fetch(url)).status, 200);
+  assert.equal((await fetch(url)).status, 200);
+  const rejected = await fetch(url);
+  assert.equal(rejected.status, 429);
+  assert.ok(Number(rejected.headers.get('retry-after')) > 0);
+  assert.equal(await RateLimit.countDocuments(), 2);
+});
+
+test('forged logout tokens cannot revoke a victim session; verified logout can', async () => {
+  await User.updateOne({ _id: user._id }, { refreshToken: 'victim-session' });
+  const forged = jwt.sign({ Id: String(user._id) }, 'attacker-key');
+  const bad = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5173', Cookie: `accessToken=${forged}` }, body: '{}' });
+  assert.equal(bad.status, 200);
+  assert.equal((await User.findById(user._id)).refreshToken, 'victim-session');
+  assert.equal((await api('/api/auth/logout', 'POST', {})).status, 200);
+  assert.equal((await User.findById(user._id)).refreshToken, null);
+});
+
+test('suspended accounts cannot refresh a previously valid session', async () => {
+  const refreshToken = jwt.sign({ Id: String(user._id) }, process.env.JWT_REFRESH_SECRET, { expiresIn: '5m' });
+  await User.updateOne({ _id: user._id }, { refreshToken, isSuspended: true });
+  assert.equal((await api('/api/auth/refresh-token', 'POST', { refreshToken })).status, 403);
+});
+
+test('concurrent valid OTP submissions register once and never expose refresh credentials', async () => {
+  const email = 'one-time@example.test';
+  await Otp.create({ email, otp: '123456', expiresAt: new Date(Date.now() + 60_000), signupData: { userName: 'Verified Cook', userEmail: email, userPassword: 'test-hash', phoneNumber: '0000000000', kitchenName: 'Verified', type: 'CREATE_KITCHEN' } });
+  const results = await Promise.all([api('/api/auth/verify-otp', 'POST', { email, otp: '123456' }), api('/api/auth/verify-otp', 'POST', { email, otp: '123456' })]);
+  assert.equal(results.filter(result => result.status === 200).length, 1);
+  assert.equal(await User.countDocuments({ userEmail: email }), 1);
+  assert.equal(await Otp.countDocuments({ email }), 0);
+  assert.equal(results.find(result => result.status === 200).data.refreshToken, undefined);
+});
+
+test('parallel incorrect OTP guesses cannot exceed the five-attempt database budget', async () => {
+  const email = 'bounded-attempts@example.test';
+  await Otp.create({ email, otp: '123456', expiresAt: new Date(Date.now() + 60_000), signupData: { userName: 'Unverified', userEmail: email, userPassword: 'test-hash', phoneNumber: '0000000000' } });
+  const results = await Promise.all(Array.from({ length: 7 }, () => api('/api/auth/verify-otp', 'POST', { email, otp: '999999' })));
+  assert.ok(results.every(result => result.status === 400));
+  assert.equal((await api('/api/auth/verify-otp', 'POST', { email, otp: '123456' })).status, 400);
+  assert.equal(await User.countDocuments({ userEmail: email }), 0);
+});
+
+test('login treats email as a literal value and returns a generic credential error', async () => {
+  await User.updateOne({ _id: user._id }, { userPassword: await bcrypt.hash('correct-password', 10) });
+  const wildcard = await api('/api/auth/login', 'POST', { userEmail: '.*@example.test', userPassword: 'correct-password' });
+  const incorrect = await api('/api/auth/login', 'POST', { userEmail: user.userEmail, userPassword: 'incorrect-password' });
+  assert.equal(wildcard.status, 400);
+  assert.equal(incorrect.status, 400);
+  assert.equal(wildcard.data.message, incorrect.data.message);
+  const valid = await api('/api/auth/login', 'POST', { userEmail: user.userEmail.toUpperCase(), userPassword: 'correct-password' });
+  assert.equal(valid.status, 200);
+  assert.equal(valid.data.refreshToken, undefined);
+});
+
+test('admin search treats regular expressions literally and rejects unbounded pagination', async () => {
+  await User.updateOne({ _id: user._id }, { role: 'SuperAdmin' });
+  const search = await api('/api/superadmin/users?search=' + encodeURIComponent('.*'));
+  assert.equal(search.status, 200);
+  assert.equal(search.data.users.length, 0);
+  assert.equal((await api('/api/superadmin/users?page=oops')).status, 400);
+  assert.equal((await api('/api/superadmin/users?limit=100000')).status, 400);
 });
 
 test('fractional usage executes the MongoDB update pipeline and writes one attributed log', async () => {
