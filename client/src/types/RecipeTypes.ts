@@ -10,6 +10,7 @@ export type RecipeIngredient = {
   name: string;
   unit: string;
   requiredQuantity: number;
+  baseQuantity: number;
   availableQuantity: number;
   missingQuantity: number;
   unitMismatch: boolean;
@@ -17,6 +18,9 @@ export type RecipeIngredient = {
   allocations: RecipeAllocation[];
 };
 export type RecipeMatch = {
+  isCustom?: boolean;
+  createdBy?: string;
+  version?: number;
   id: string;
   name: string;
   subtitle: string;

@@ -3,7 +3,7 @@ import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
 import { Button, Layout, Menu, theme } from "antd";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { FaCartPlus, FaHome } from "react-icons/fa";
-import { FiActivity, FiCodesandbox, FiCopy, FiCheck, FiLogOut, FiMenu, FiX } from "react-icons/fi";
+import { FiCalendar, FiActivity, FiCodesandbox, FiCopy, FiCheck, FiLogOut, FiMenu, FiX } from "react-icons/fi";
 import { IoMdAdd } from "react-icons/io";
 import { FaPeopleGroup, FaCrown } from "react-icons/fa6";
 import { LuChefHat } from "react-icons/lu";
@@ -43,6 +43,7 @@ const NavBar: React.FC = () => {
     "/kitchenmembers": "5",
     "/insights": "6",
     "/recipes": "7",
+    "/meal-planner": "8",
   };
 
   const selectedKey = pathToKey[location.pathname] || "1";
@@ -67,12 +68,13 @@ const NavBar: React.FC = () => {
   const mobileBottomNav = [
     { to: "/dashboard", icon: <FaHome className="text-xl" />, label: "Hub" },
     { to: "/kitchenitems", icon: <FiCodesandbox className="text-xl" />, label: "Pantry" },
-    { to: "/additemstokitchen", icon: <IoMdAdd className="text-2xl" />, label: "Restock", isAction: true },
+    { to: "/meal-planner", icon: <FiCalendar className="text-2xl" />, label: "Plan", isAction: true },
     { to: "/additemstoshoppingcart", icon: <FaCartPlus className="text-xl" />, label: "Market" },
     { to: "/recipes", icon: <LuChefHat className="text-xl" />, label: "Cook" },
   ];
 
   const fullNavItems = [
+    { to: "/meal-planner", icon: <FiCalendar className="text-lg text-emerald-500" />, label: "Weekly planner" },
     { to: "/recipes", icon: <LuChefHat className="text-lg text-emerald-500" />, label: "What can I cook?" },
     { to: "/dashboard", icon: <FaHome className="text-lg text-emerald-500" />, label: "Kitchen Hub" },
     { to: "/kitchenitems", icon: <FiCodesandbox className="text-lg text-amber-500" />, label: "Pantry" },
@@ -157,6 +159,7 @@ const NavBar: React.FC = () => {
                   mode="inline"
                   selectedKeys={[selectedKey]}
                   items={[
+                    { key: "8", icon: <FiCalendar className="text-lg text-emerald-500" />, label: <NavLink to="/meal-planner">Weekly planner</NavLink> },
                     { key: "7", icon: <LuChefHat className="text-lg text-emerald-500" />, label: <NavLink to="/recipes">What can I cook?</NavLink> },
                     {
                       key: "1",

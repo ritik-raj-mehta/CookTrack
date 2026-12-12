@@ -1,3 +1,4 @@
+import { mondayOf, shiftDate } from '../src/utils/mealDates.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expiryDays, refillQuantity, getThreshold } from '../src/utils/inventory.ts';
@@ -16,4 +17,11 @@ test('refill respects zero thresholds and fractional targets without negative pu
   assert.equal(refillQuantity({ quantity: 0.2, refillTarget: 0.5 }), 0.3);
   assert.equal(refillQuantity({ quantity: 6, refillTarget: 5 }), 0);
   assert.equal(refillQuantity({ quantity: 0 }), 5);
+});
+
+
+test('planner weeks begin on Monday across month and year boundaries', () => {
+  assert.equal(mondayOf(new Date(2027, 0, 3, 23, 30)), '2026-12-28');
+  assert.equal(mondayOf(new Date(2026, 11, 14, 0, 1)), '2026-12-14');
+  assert.equal(shiftDate('2026-12-28', 6), '2027-01-03');
 });

@@ -11,16 +11,19 @@ import { applyRecipeConsumption, mergeRecipeShopping } from '../stores/slices/Ki
 import apiClient from '../services/api';
 import RecipeArt from '../components/RecipeArt';
 import RecipeDetails from '../components/RecipeDetails';
+import RecipeEditor from '../components/RecipeEditor';
 import ThemeToggle from '../components/ThemeToggle';
 
 const errorMessage = (error: unknown, fallback: string) => error instanceof AxiosError ? error.response?.data?.message || fallback : fallback;
-type Filter = 'all' | 'ready' | 'almost';
+type Filter = 'all' | 'ready' | 'almost' | 'saved';
 
 export default function Recipes() {
-  const { kitchenId } = useSelector((state: RootState) => state.auth);
+  const { kitchenId, userId, role } = useSelector((state: RootState) => state.auth);
   const dispatch = useDispatch<AppDispatch>();
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [servings, setServings] = useState(2);
+  const [recipeEditor, setRecipeEditor] = useState<{ initial?: RecipeMatch; edit: boolean } | null>(null);
+  const [ingredientOptions, setIngredientOptions] = useState<{ name: string; unit: string }[]>([]);
   const [recipes, setRecipes] = useState<RecipeMatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -42,8 +45,8 @@ export default function Recipes() {
     if (!kitchenId) return;
     const controller = new AbortController();
     setLoading(true); setLoadError('');
-    apiClient.get<{ data: RecipeMatch[] }>(`/api/kitchen/recipes/${kitchenId}`, { params: { servings, timeZone }, signal: controller.signal }).then(response => {
-      if (!controller.signal.aborted) { setRecipes(response.data.data); setLoading(false); }
+    apiClient.get<{ data: RecipeMatch[]; ingredientOptions: { name: string; unit: string }[] }>(`/api/kitchen/recipes/${kitchenId}`, { params: { servings, timeZone }, signal: controller.signal }).then(response => {
+      if (!controller.signal.aborted) { setRecipes(response.data.data); setIngredientOptions(response.data.ingredientOptions || []); setLoading(false); }
     }).catch(error => {
       if (!controller.signal.aborted) { setLoadError(errorMessage(error, 'Could not match recipes to your pantry. Please try again.')); setLoading(false); }
     });
@@ -57,7 +60,7 @@ export default function Recipes() {
   const visible = useMemo(() => {
     const query = search.toLowerCase().trim();
     const matching = recipes.filter(recipe => (!maxTime || recipe.minutes <= maxTime)
-      && (filter === 'all' || (filter === 'ready' ? recipe.canCook : recipe.missingCount > 0 && recipe.missingCount <= 2))
+      && (filter === 'all' || (filter === 'saved' ? recipe.isCustom : filter === 'ready' ? recipe.canCook : recipe.missingCount > 0 && recipe.missingCount <= 2))
       && (!query || `${recipe.name} ${recipe.ingredients.map(ingredient => ingredient.name).join(' ')}`.toLowerCase().includes(query)));
     if (sort === 'expiry') matching.sort((a, b) => b.expiringIngredientCount - a.expiringIngredientCount || Number(b.canCook) - Number(a.canCook) || b.matchPercentage - a.matchPercentage);
     if (sort === 'quickest') matching.sort((a, b) => a.minutes - b.minutes || b.matchPercentage - a.matchPercentage);
@@ -109,10 +112,11 @@ export default function Recipes() {
           {[{ label: 'Ready to cook', count: readyCount }, { label: 'Just 1–2 things away', count: almostCount }, { label: 'Use expiring stock', count: expiryCount }].map(stat => <div key={stat.label} className="px-1 text-center sm:px-3"><p className="text-2xl font-bold">{loading ? '—' : stat.count}</p><p className="mt-1 text-[10px] leading-relaxed text-emerald-100/75 sm:text-xs">{stat.label}</p></div>)}
         </div>
       </section>
-      {notice && <div role="status" className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-900 dark:bg-emerald-950/30"><div className="flex gap-2.5 text-xs leading-relaxed text-emerald-800 dark:text-emerald-300"><FiCheck className="mt-0.5 shrink-0" /><span>{notice} <Link to={noticeTarget} className="font-bold underline underline-offset-2">{noticeTarget === "/kitchenitems" ? "View pantry" : "View market list"}</Link></span></div><button onClick={() => setNotice('')} aria-label="Dismiss recipe confirmation" className="shrink-0 p-2 text-emerald-600"><FiX /></button></div>}
+      {notice && <div role="status" className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-900 dark:bg-emerald-950/30"><div className="flex gap-2.5 text-xs leading-relaxed text-emerald-800 dark:text-emerald-300"><FiCheck className="mt-0.5 shrink-0" /><span>{notice} <Link to={noticeTarget} className="font-bold underline underline-offset-2">{noticeTarget === "/kitchenitems" ? "View pantry" : noticeTarget === "/recipes" ? "Our recipes" : "View market list"}</Link></span></div><button onClick={() => setNotice('')} aria-label="Dismiss recipe confirmation" className="shrink-0 p-2 text-emerald-600"><FiX /></button></div>}
+      <div className="flex flex-wrap items-center justify-between gap-3"><Link to="/meal-planner" className="inline-flex min-h-11 items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">Plan your week<FiArrowRight /></Link><button disabled={loading} onClick={() => setRecipeEditor({ edit: false })} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white disabled:opacity-50"><FiPlus />Save a family recipe</button></div>
       <section aria-label="Recipe filters" className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="flex flex-wrap gap-2">{([{ value: 'all', label: 'All recipes', count: recipes.length }, { value: 'ready', label: 'Ready to cook', count: readyCount }, { value: 'almost', label: 'Almost there', count: almostCount }] as const).map(option => <button key={option.value} onClick={() => setFilter(option.value)} aria-pressed={filter === option.value} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition ${filter === option.value ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 text-slate-500 hover:border-emerald-300 dark:border-slate-700 dark:text-slate-400'}`}>{option.label}<span className="ml-2 opacity-60">{option.count}</span></button>)}</div>
+          <div className="flex flex-wrap gap-2">{([{ value: 'all', label: 'All recipes', count: recipes.length }, { value: 'ready', label: 'Ready to cook', count: readyCount }, { value: 'almost', label: 'Almost there', count: almostCount }, { value: 'saved', label: 'Our recipes', count: recipes.filter(recipe => recipe.isCustom).length }] as const).map(option => <button key={option.value} onClick={() => setFilter(option.value)} aria-pressed={filter === option.value} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition ${filter === option.value ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 text-slate-500 hover:border-emerald-300 dark:border-slate-700 dark:text-slate-400'}`}>{option.label}<span className="ml-2 opacity-60">{option.count}</span></button>)}</div>
           <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl bg-slate-50 p-2 dark:bg-slate-800"><span className="flex items-center gap-2 pl-1 text-xs font-semibold"><FiUsers className="text-slate-400" />Servings</span><div className="flex items-center gap-2"><button aria-label="Fewer servings" disabled={servings <= 1 || Boolean(busy)} onClick={() => { setLoading(true); setServings(value => value - 1); }} className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-slate-600 shadow-xs disabled:opacity-30 dark:bg-slate-700 dark:text-slate-200"><FiMinus /></button><output aria-live="polite" aria-label="Number of servings" className="w-6 text-center text-sm font-bold">{servings}</output><button aria-label="More servings" disabled={servings >= 12 || Boolean(busy)} onClick={() => { setLoading(true); setServings(value => value + 1); }} className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-slate-600 shadow-xs disabled:opacity-30 dark:bg-slate-700 dark:text-slate-200"><FiPlus /></button></div></div>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_180px_200px]">
@@ -132,6 +136,7 @@ export default function Recipes() {
       </article>)}</div>}
       <p className="pb-3 text-center text-[11px] leading-relaxed text-slate-400">Matched to usable pantry quantities. Expired entries are excluded; undated entries are included. <Link to="/kitchenitems" className="font-semibold text-emerald-700 dark:text-emerald-400">Keep your pantry up to date <FiArrowRight className="inline" /></Link></p>
     </div>
-    {selected && <RecipeDetails key={selected.id} recipe={selected} busy={busy} refreshing={loading || Boolean(loadError)} error={actionError} notice={actionNotice} retryRecording={request.current?.key === `${kitchenId}:${selected.id}:${selected.servings}`} onClose={closeRecipe} onCook={recordMeal} onShop={addMissing} />}
+    {selected && <RecipeDetails key={selected.id} recipe={selected} busy={busy} refreshing={loading || Boolean(loadError)} error={actionError} notice={actionNotice} retryRecording={request.current?.key === `${kitchenId}:${selected.id}:${selected.servings}`} onClose={closeRecipe} onCook={recordMeal} onShop={addMissing} onCustomize={() => { setRecipeEditor({ initial: selected, edit: Boolean(selected.isCustom && (selected.createdBy === userId || ['KitchenAdmin', 'SuperAdmin'].includes(role))) }); setSelectedId(null); }} customizeLabel={selected.isCustom && (selected.createdBy === userId || ['KitchenAdmin', 'SuperAdmin'].includes(role)) ? 'Edit saved recipe' : 'Save your own version'} />}
+    {recipeEditor && <RecipeEditor kitchenId={kitchenId} initial={recipeEditor.initial} edit={recipeEditor.edit} options={ingredientOptions} onClose={() => setRecipeEditor(null)} onSaved={text => { setRecipeEditor(null); setNotice(text); setNoticeTarget('/recipes'); setFilter('saved'); setRevision(value => value + 1); }} />}
   </div>;
 }

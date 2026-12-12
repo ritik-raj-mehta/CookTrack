@@ -1,3 +1,5 @@
+import WeeklyPlan from '../models/WeeklyPlan.js';
+import CustomRecipe from '../models/CustomRecipe.js';
 import User from '../models/User.js';
 import Kitchen from '../models/Kitchen.js';
 import KitchenItem from '../models/KitchenItem.js';
@@ -272,6 +274,8 @@ export const deleteKitchenAsSuperAdmin = async (req, res) => {
       ShoppingItem.deleteMany({ kitchenId }),
       ItemLog.deleteMany({ kitchenId }),
       CookingSession.deleteMany({ kitchenId }),
+      WeeklyPlan.deleteMany({ kitchenId }),
+      CustomRecipe.deleteMany({ kitchenId }),
       User.updateMany({ kitchenId }, { $set: { kitchenId: '', role: 'User' } }),
       Kitchen.deleteOne({ _id: kitchen._id }),
     ]);

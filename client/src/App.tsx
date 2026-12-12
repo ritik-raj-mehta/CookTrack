@@ -16,6 +16,7 @@ const Home = lazy(() => import("./pages/Home"));
 const SignIn = lazy(() => import("./pages/SignIn"));
 const SignUp = lazy(() => import("./pages/SignUp"));
 const RegisterToKitchen = lazy(() => import("./pages/RegisterToKitchen"));
+const MealPlanner = lazy(() => import("./pages/MealPlanner"));
 const Recipes = lazy(() => import("./pages/Recipes"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const AddItemsToKitchen = lazy(() => import("./pages/AddItemsToKitchen"));
@@ -83,6 +84,7 @@ const ThemedApp = () => {
           />
 
           <Route element={<Layout />}>
+            <Route path="/meal-planner" element={<ProtectedRoute><MealPlanner /></ProtectedRoute>} />
             <Route path="/recipes" element={<ProtectedRoute><Recipes /></ProtectedRoute>} />
             <Route
               path="/dashboard"

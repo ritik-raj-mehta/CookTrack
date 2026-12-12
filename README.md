@@ -4,7 +4,30 @@ CookTrack is a modern, collaborative kitchen inventory, pantry tracking, and gro
 
 It empowers households, shared apartments, and culinary teams to manage inventory in real time, track expiration dates, eliminate food waste, and coordinate grocery shopping collaboratively.
 
-### Latest release: What can I cook?
+### Latest release: Weekly meal planning & family recipes
+
+- `/meal-planner` provides a Monday–Sunday schedule with breakfast, lunch, and dinner, adjustable servings, week navigation, and add/edit/remove forms. Desktop shows the full week; smaller screens use day tabs. The mobile Plan tab, sidebar, and recipe page link to it.
+- Weekly requirements allocate pantry stock across meals in date order, excluding stock that expires before the meal. Pending purchases are allocated once. **Build weekly shopping list** adds only the remaining shortages; it does not remove items if a meal is later changed or removed.
+- Planning never reserves or deducts inventory. Recording a meal as cooked commits its stock deductions, logs, cooking record, and plan status together. Repeating that action does not consume twice. Cooked meals remain in the plan as records. Version checks reject stale edits and cooking confirmations after a plan changes.
+- **Save a family recipe** supports descriptions, 1–12 base servings, up to 20 ingredients, cooking steps, and an illustration. Ingredients can use supported catalogue names or new names that match pantry entries. Compatible mass/volume units are normalized. Saved recipes are shared within the kitchen; the author or a kitchen admin can edit them. The **Our recipes** filter finds them again, and built-in recipes can be copied into a saved version.
+- The built-in catalogue now contains 14 recipes. Planned meals store a recipe snapshot, so editing a saved recipe affects future plans without silently rewriting existing meals.
+- `WeeklyPlan` is unique by kitchen and Monday date, with one recipe per meal slot (21 maximum). `CustomRecipe` records are kitchen-scoped. Both are removed when their kitchen is deleted. Startup waits for database connection and the planning/cooking uniqueness indexes before accepting requests.
+
+New authenticated API endpoints (all scoped to `:kitchenId`):
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/api/kitchen/saved-recipes/:kitchenId` | Save a recipe |
+| PUT | `/api/kitchen/saved-recipes/:kitchenId/:recipeId` | Update an authored/admin-managed recipe with `version` |
+| GET | `/api/kitchen/meal-plans/:kitchenId/:weekStart` | Get meals, current cooking availability, and weekly shortages |
+| POST | `/api/kitchen/meal-plans/:kitchenId/:weekStart/meals` | Add `{ id: UUID, recipeId, date, slot, servings, version }` |
+| PATCH / DELETE | `/api/kitchen/meal-plans/:kitchenId/:weekStart/meals/:mealId` | Edit/remove a planned meal with `version` |
+| POST | `/api/kitchen/meal-plans/:kitchenId/:weekStart/shopping` | Generate shortages with `{ version, timeZone }` |
+| POST | `/api/kitchen/meal-plans/:kitchenId/:weekStart/meals/:mealId/cook` | Confirm cooking with `{ version, timeZone }` |
+
+`weekStart` must be a valid Monday date. The disposable database preview includes sample meals and a family recipe: open `/tests/live.html?page=/meal-planner` after starting the preview API and client. The integration suite now also verifies planner persistence, shared totals, recipe snapshots, permissions, concurrent slots, stale servings, and cooking rollback.
+
+### Previous release: What can I cook?
 
 - New `/recipes` page with eight original everyday recipes, pantry match percentages, ready/almost-ready filters, ingredient search, cooking-time filters, expiry-first sorting, and 1–12 servings. It is available from the sidebar, mobile Cook tab, and Eat First shelf.
 - Matching uses explicit ingredient aliases, scaled quantities, and compatible units. It combines pantry entries, allocates the earliest expiry first, excludes expired/invalid dates, and includes undated stock. It does not guess conversions from cups or pieces to weight, or treat similarly named products as interchangeable.

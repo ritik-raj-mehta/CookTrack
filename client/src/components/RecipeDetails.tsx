@@ -16,9 +16,13 @@ type Props = {
   onClose: () => void;
   onCook: () => void;
   onShop: () => void;
+  cooked?: boolean;
+  hideShopping?: boolean;
+  onCustomize?: () => void;
+  customizeLabel?: string;
 };
 
-export default function RecipeDetails({ recipe, busy, refreshing, error, notice, retryRecording, onClose, onCook, onShop }: Props) {
+export default function RecipeDetails({ recipe, busy, refreshing, error, notice, retryRecording, onClose, onCook, onShop, cooked = false, hideShopping = false, onCustomize, customizeLabel }: Props) {
   const [confirming, setConfirming] = useState(false);
   const disabled = Boolean(busy) || refreshing;
   return <Modal open title={confirming ? 'Record this meal?' : recipe.name} onCancel={onClose} footer={null} centered width={680} maskClosable={!busy} keyboard={!busy} closable={!busy} styles={{ body: { maxHeight: '76dvh', overflowY: 'auto', overscrollBehavior: 'contain' } }}>
@@ -61,11 +65,12 @@ export default function RecipeDetails({ recipe, busy, refreshing, error, notice,
         <section aria-labelledby="recipe-method-title"><h3 id="recipe-method-title" className="mb-3 text-sm font-bold">Let’s make it</h3><ol className="space-y-4">{recipe.steps.map((step, index) => <li key={step} className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300">{index + 1}</span><p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{step}</p></li>)}</ol></section>
         <p className="rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">Missing something you already own? Check its name and measurement in Pantry. Water is not tracked. Cooking times are estimates and can vary with your ingredients and equipment.</p>
       </>}
+      {onCustomize && !confirming && <button disabled={disabled} onClick={onCustomize} className="min-h-11 text-xs font-bold text-emerald-700 underline underline-offset-4 dark:text-emerald-400">{customizeLabel || 'Save your own version'}</button>}
       {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">{notice}</p>}
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs leading-relaxed text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{error}</p>}
       {refreshing && <p role="status" className="text-xs text-slate-400">Refreshing ingredient availability…</p>}
       <div className="sticky bottom-0 grid grid-cols-1 gap-2 border-t border-slate-100 bg-white pt-4 pb-1 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2">
-        {confirming ? <><button disabled={disabled} onClick={() => setConfirming(false)} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold disabled:opacity-50 dark:border-slate-700"><FiArrowLeft />Back to recipe</button><button disabled={disabled || (!recipe.canCook && !retryRecording)} onClick={onCook} className="min-h-12 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50">{busy === 'cook' ? 'Recording meal…' : retryRecording && error ? 'Retry this recording' : 'Confirm & update pantry'}</button></> : <><button disabled={disabled || recipe.missingCount === 0} onClick={onShop} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"><FiShoppingBag />{busy === 'shopping' ? 'Updating list…' : 'Add missing to list'}</button><button disabled={disabled || !recipe.canCook} onClick={() => setConfirming(true)} className="min-h-12 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50">I cooked this</button></>}
+        {confirming ? <><button disabled={disabled} onClick={() => setConfirming(false)} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold disabled:opacity-50 dark:border-slate-700"><FiArrowLeft />Back to recipe</button><button disabled={disabled || cooked || (!recipe.canCook && !retryRecording)} onClick={onCook} className="min-h-12 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50">{busy === 'cook' ? 'Recording meal…' : retryRecording && error ? 'Retry this recording' : 'Confirm & update pantry'}</button></> : <><button disabled={disabled || (!hideShopping && recipe.missingCount === 0)} onClick={hideShopping ? onClose : onShop} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"><FiShoppingBag />{hideShopping ? 'Back to weekly plan' : busy === 'shopping' ? 'Updating list…' : 'Add missing to list'}</button><button disabled={disabled || cooked || !recipe.canCook} onClick={() => setConfirming(true)} className="min-h-12 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50">{cooked ? 'Recorded as cooked' : 'I cooked this'}</button></>}
       </div>
     </div>
   </Modal>;

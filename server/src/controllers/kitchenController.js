@@ -1,3 +1,5 @@
+import WeeklyPlan from '../models/WeeklyPlan.js';
+import CustomRecipe from '../models/CustomRecipe.js';
 import { convertQuantity, validateStockInput } from '../utils/inventory.js';
 import bcrypt from 'bcrypt';
 import Kitchen from '../models/Kitchen.js';
@@ -572,6 +574,8 @@ const leaveKitchen = async (req, res) => {
       // If no members left in the kitchen, delete the kitchen and its items
       const remainingUsers = await User.countDocuments({ kitchenId });
       if (remainingUsers <= 1) {
+        await WeeklyPlan.deleteMany({ kitchenId });
+        await CustomRecipe.deleteMany({ kitchenId });
         await CookingSession.deleteMany({ kitchenId });
         await KitchenItem.deleteMany({ kitchenId });
         await ShoppingItem.deleteMany({ kitchenId });
@@ -639,6 +643,8 @@ const deleteWholeKitchen = async (req, res) => {
       });
     }
 
+    await WeeklyPlan.deleteMany({ kitchenId });
+    await CustomRecipe.deleteMany({ kitchenId });
     await CookingSession.deleteMany({ kitchenId });
 
     // 1. Delete all items in kitchen

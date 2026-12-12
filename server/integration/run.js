@@ -15,6 +15,8 @@ import KitchenItem from '../src/models/KitchenItem.js';
 import ShoppingItem from '../src/models/ShoppingItem.js';
 import ItemLog from '../src/models/ItemLog.js';
 import CookingSession from '../src/models/CookingSession.js';
+import CustomRecipe from '../src/models/CustomRecipe.js';
+import WeeklyPlan from '../src/models/WeeklyPlan.js';
 import { randomUUID } from 'node:crypto';
 
 // Never reads .env or accepts a database URI: every write goes to this disposable instance.
@@ -33,7 +35,7 @@ async function stock(fields = {}) {
 before(async () => {
   database = await MongoMemoryReplSet.create({ binary: { version: '7.0.24', downloadDir: fileURLToPath(new URL('../node_modules/.cache/mongodb-binaries', import.meta.url)) }, replSet: { count: 1, storageEngine: 'wiredTiger' } });
   await mongoose.connect(database.getUri(), { dbName: 'cooktrack_isolated_integration' });
-  await Promise.all([User.init(), Kitchen.init(), KitchenItem.init(), ShoppingItem.init(), ItemLog.init(), CookingSession.init()]);
+  await Promise.all([User.init(), Kitchen.init(), KitchenItem.init(), ShoppingItem.init(), ItemLog.init(), CookingSession.init(), CustomRecipe.init(), WeeklyPlan.init()]);
   const app = express();
   app.use(express.json()); app.use(cookieParser());
   app.use('/api/auth', authRoutes); app.use('/api/kitchen', kitchenRoutes);
@@ -47,7 +49,7 @@ after(async () => {
   if (database) await database.stop();
 });
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Kitchen.deleteMany({}), KitchenItem.deleteMany({}), ShoppingItem.deleteMany({}), ItemLog.deleteMany({}), CookingSession.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Kitchen.deleteMany({}), KitchenItem.deleteMany({}), ShoppingItem.deleteMany({}), ItemLog.deleteMany({}), CookingSession.deleteMany({}), CustomRecipe.deleteMany({}), WeeklyPlan.deleteMany({})]);
   [user, otherUser] = await User.create([
     { userName: 'Test Cook', userEmail: 'cook@example.test', userPassword: 'unused-test-hash', phoneNumber: '0000000000', kitchenId: 'TEST01', role: 'KitchenAdmin' },
     { userName: 'Other Cook', userEmail: 'other@example.test', userPassword: 'unused-test-hash', phoneNumber: '0000000001', kitchenId: 'OTHER1' }
@@ -202,4 +204,113 @@ test('expired ingredients cannot be used by direct cooking requests', async () =
   assert.equal((await api(cookPath, 'POST', meal())).status, 409);
   assert.equal((await KitchenItem.findById(items[0]._id)).quantity, 0.1);
   assert.equal(await CookingSession.countDocuments(), 0);
+});
+
+const weekPath = '/api/kitchen/meal-plans/TEST01/2026-12-14';
+const planned = (version = 0, extra = {}) => ({ id: randomUUID(), recipeId: 'banana-oat-porridge', date: '2026-12-14', slot: 'breakfast', servings: 2, version, ...extra });
+const savedRecipe = (quantity = 100) => ({ name: 'Our tofu bowl', subtitle: 'A family favourite', minutes: 15, servings: 2, kind: 'bowl', ingredients: [{ name: 'Firm tofu', quantity, unit: 'grams' }], steps: ['Cook and serve the tofu.'] });
+
+test('saved recipes persist, match new ingredients, and remain scoped to the kitchen', async () => {
+  const saved = await api('/api/kitchen/saved-recipes/TEST01', 'POST', savedRecipe());
+  assert.equal(saved.status, 201);
+  await stock({ productName: 'Firm tofu', quantity: 0.2, unit: 'kg' });
+  const catalogue = await api('/api/kitchen/recipes/TEST01');
+  const recipe = catalogue.data.data.find(recipe => recipe.id === saved.data.data.id);
+  assert.equal(recipe.canCook, true); assert.equal(recipe.isCustom, true);
+  assert.equal((await api(`/api/kitchen/saved-recipes/OTHER1/${recipe.id}`, 'PUT', { ...savedRecipe(), version: 0 })).status, 403);
+  assert.equal((await api(`/api/kitchen/saved-recipes/TEST01/${recipe.id}`, 'PUT', { ...savedRecipe(200), version: 0 })).status, 200);
+  assert.equal((await api(`/api/kitchen/saved-recipes/TEST01/${recipe.id}`, 'PUT', { ...savedRecipe(300), version: 0 })).status, 409);
+});
+
+test('planning, resizing, and removing meals never change pantry quantities', async () => {
+  const items = await porridgeStock();
+  const meal = planned();
+  assert.equal((await api(`${weekPath}/meals`, 'POST', meal)).status, 201);
+  assert.equal((await api(`${weekPath}/meals`, 'POST', meal)).status, 200);
+  let plan = (await api(weekPath)).data.data;
+  assert.equal(plan.meals.length, 1);
+  assert.equal((await api(`${weekPath}/meals/${meal.id}`, 'PATCH', { version: plan.version, servings: 3 })).status, 200);
+  plan = (await api(weekPath)).data.data;
+  assert.equal(plan.meals[0].servings, 3);
+  assert.equal((await api(`${weekPath}/meals/${meal.id}`, 'DELETE', { version: plan.version })).status, 200);
+  for (const item of items) assert.equal((await KitchenItem.findById(item._id)).quantity, item.quantity);
+  assert.equal(await CookingSession.countDocuments(), 0);
+});
+
+test('a planned recipe snapshot survives edits to the saved recipe', async () => {
+  const saved = (await api('/api/kitchen/saved-recipes/TEST01', 'POST', savedRecipe(100))).data.data;
+  const meal = planned(0, { recipeId: saved.id });
+  assert.equal((await api(`${weekPath}/meals`, 'POST', meal)).status, 201);
+  await api(`/api/kitchen/saved-recipes/TEST01/${saved.id}`, 'PUT', { ...savedRecipe(200), version: 0 });
+  const plan = (await api(weekPath)).data.data;
+  assert.equal(plan.meals[0].currentMatch.ingredients[0].requiredQuantity, 100);
+});
+
+test('weekly shopping accounts for all meals, existing stock, and pending purchases', async () => {
+  await stock({ productName: 'Milk', quantity: 0.5, unit: 'liters' });
+  await stock({ productName: 'Rolled oats', quantity: 200, unit: 'grams' });
+  await stock({ productName: 'Bananas', quantity: 4, unit: 'Pieces' });
+  await ShoppingItem.create({ kitchenId: 'TEST01', name: 'Whole milk', neededQuantity: 0.1, unit: 'liters' });
+  await api(`${weekPath}/meals`, 'POST', planned());
+  let plan = (await api(weekPath)).data.data;
+  await api(`${weekPath}/meals`, 'POST', planned(plan.version, { date: '2026-12-15' }));
+  plan = (await api(weekPath)).data.data;
+  assert.equal(plan.summary.ingredients.find(row => row.id === 'milk').toBuyQuantity, 200);
+  assert.equal((await api(`${weekPath}/shopping`, 'POST', { version: plan.version })).status, 200);
+  plan = (await api(weekPath)).data.data;
+  assert.equal((await api(`${weekPath}/shopping`, 'POST', { version: plan.version })).data.data.length, 0);
+  const milk = await ShoppingItem.findOne({ kitchenId: 'TEST01', name: 'Whole milk' });
+  assert.ok(Math.abs(milk.neededQuantity - 0.3) < 0.000001);
+  assert.equal((await KitchenItem.findOne({ productName: 'Milk' })).quantity, 0.5);
+});
+
+test('simultaneous slot edits cannot create duplicate meals or overwrite a stale plan', async () => {
+  const results = await Promise.all([api(`${weekPath}/meals`, 'POST', planned()), api(`${weekPath}/meals`, 'POST', planned())]);
+  assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
+  const plan = (await api(weekPath)).data.data;
+  assert.equal(plan.meals.length, 1);
+  assert.equal((await api(`${weekPath}/meals/${plan.meals[0].id}`, 'PATCH', { version: 0, servings: 4 })).status, 409);
+  assert.equal((await api('/api/kitchen/meal-plans/OTHER1/2026-12-14')).status, 403);
+});
+
+test('cooking a planned meal commits once, including concurrent retries', async () => {
+  await porridgeStock(); const meal = planned();
+  await api(`${weekPath}/meals`, 'POST', meal);
+  const results = await Promise.all([api(`${weekPath}/meals/${meal.id}/cook`, 'POST', { version: 1 }), api(`${weekPath}/meals/${meal.id}/cook`, 'POST', { version: 1 })]);
+  assert.ok(results.every(result => result.status === 200));
+  const plan = (await api(weekPath)).data.data;
+  assert.equal(plan.meals[0].status, 'cooked'); assert.equal(plan.summary.plannedMeals, 0);
+  assert.equal(await ItemLog.countDocuments({ action: 'consumed' }), 3);
+  assert.equal(await CookingSession.countDocuments(), 1);
+  assert.equal((await api(`${weekPath}/meals/${meal.id}`, 'PATCH', { version: plan.version, servings: 4 })).status, 409);
+});
+
+test('cooking rejects a stale serving confirmation without changing stock', async () => {
+  const items = await porridgeStock(); const meal = planned();
+  await api(`${weekPath}/meals`, 'POST', meal);
+  await api(`${weekPath}/meals/${meal.id}`, 'PATCH', { version: 1, servings: 1 });
+  assert.equal((await api(`${weekPath}/meals/${meal.id}/cook`, 'POST', { version: 1 })).status, 409);
+  for (const item of items) assert.equal((await KitchenItem.findById(item._id)).quantity, item.quantity);
+  assert.equal((await api(`${weekPath}/meals/${meal.id}/cook`, 'POST', { version: 2 })).status, 200);
+  assert.equal((await KitchenItem.findById(items[1]._id)).quantity, 0.2);
+});
+
+test('a planned meal remains planned and preserves stock when activity logging fails', async () => {
+  const items = await porridgeStock(); const meal = planned();
+  await api(`${weekPath}/meals`, 'POST', meal);
+  await mongoose.connection.db.command({ collMod: ItemLog.collection.name, validator: { $jsonSchema: { required: ['integrationBlocked'] } } });
+  try {
+    assert.equal((await api(`${weekPath}/meals/${meal.id}/cook`, 'POST', { version: 1 })).status, 503);
+    assert.equal((await WeeklyPlan.findOne({ kitchenId: 'TEST01' })).meals[0].status, 'planned');
+    assert.equal(await CookingSession.countDocuments(), 0);
+    for (const item of items) assert.equal((await KitchenItem.findById(item._id)).quantity, item.quantity);
+  } finally { await mongoose.connection.db.command({ collMod: ItemLog.collection.name, validator: {} }); }
+});
+
+test('a kitchen member can read shared recipes but cannot overwrite another author', async () => {
+  const saved = (await api('/api/kitchen/saved-recipes/TEST01', 'POST', savedRecipe())).data.data;
+  const member = await User.create({ userName: 'Member', userEmail: 'member@example.test', userPassword: 'unused-test-hash', phoneNumber: '0000000002', kitchenId: 'TEST01', role: 'User' });
+  token = jwt.sign({ Id: String(member._id), KitchenId: 'TEST01' }, process.env.JWT_SECRET);
+  assert.equal((await api('/api/kitchen/recipes/TEST01')).status, 200);
+  assert.equal((await api(`/api/kitchen/saved-recipes/TEST01/${saved.id}`, 'PUT', { ...savedRecipe(200), version: 0 })).status, 403);
 });

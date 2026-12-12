@@ -1,3 +1,6 @@
+import WeeklyPlan from './models/WeeklyPlan.js';
+import CustomRecipe from './models/CustomRecipe.js';
+import CookingSession from './models/CookingSession.js';
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -20,7 +23,9 @@ const PORT = process.env.PORT || 5000;
 app.set('trust proxy', 1);
 
 // Connect to MongoDB
-connectDB(process.env.MONGO_URI);
+await connectDB(process.env.MONGO_URI);
+// Ensure uniqueness guards are ready before accepting planning/cooking requests.
+await Promise.all([WeeklyPlan.init(), CustomRecipe.init(), CookingSession.init()]);
 
 // ---- SECURITY & OPTIMIZATION MIDDLEWARES ----
 

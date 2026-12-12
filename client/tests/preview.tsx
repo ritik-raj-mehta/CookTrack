@@ -26,6 +26,7 @@ const items = params.has('empty') ? [] : fixtureItems;
 const adapter: AxiosAdapter = async config => {
   let data: unknown = { isSuccess: true };
   const url = config.url || '';
+  if (url.includes('/meal-plans/')) return { data: { isSuccess: true, data: { weekStart: url.split('/').pop(), version: 0, meals: [], summary: { plannedMeals: 0, cookedMeals: 0, totalServings: 0, ingredients: [] } } }, status: 200, statusText: 'OK', headers: {}, config };
   // Recipe interactions are verified against the real disposable API in live.html.
   if (url.includes('/recipes/')) return { data: { isSuccess: true, data: [] }, status: 200, statusText: 'OK', headers: {}, config };
   if (url.includes('/auth/me')) data = { email: 'preview@example.test', username: 'Alex', role: 'KitchenAdmin', kitchenId: 'DEMO01', userId: 'preview-member' };

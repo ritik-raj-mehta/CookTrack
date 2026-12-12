@@ -1,12 +1,21 @@
+import { getMealPlan, addPlannedMeal, updatePlannedMeal, shopForWeek, cookPlannedMeal } from '../controllers/mealPlanController.js';
 import express from 'express';
 import kitchenCtrl from '../controllers/kitchenController.js';
 import { authMiddleware, verifyKitchenAccess } from '../middleware/auth.js';
-import { getRecipes, addMissingIngredients, cookRecipe } from '../controllers/recipeController.js';
+import { getRecipes, addMissingIngredients, cookRecipe, saveCustomRecipe } from '../controllers/recipeController.js';
 
 const router = express.Router();
 
 // Apply authMiddleware globally to all kitchen routes
 router.use(authMiddleware);
+router.post('/saved-recipes/:kitchenId', verifyKitchenAccess, saveCustomRecipe);
+router.put('/saved-recipes/:kitchenId/:recipeId', verifyKitchenAccess, saveCustomRecipe);
+router.get('/meal-plans/:kitchenId/:weekStart', verifyKitchenAccess, getMealPlan);
+router.post('/meal-plans/:kitchenId/:weekStart/meals', verifyKitchenAccess, addPlannedMeal);
+router.patch('/meal-plans/:kitchenId/:weekStart/meals/:mealId', verifyKitchenAccess, updatePlannedMeal);
+router.delete('/meal-plans/:kitchenId/:weekStart/meals/:mealId', verifyKitchenAccess, updatePlannedMeal);
+router.post('/meal-plans/:kitchenId/:weekStart/shopping', verifyKitchenAccess, shopForWeek);
+router.post('/meal-plans/:kitchenId/:weekStart/meals/:mealId/cook', verifyKitchenAccess, cookPlannedMeal);
 router.get('/recipes/:kitchenId', verifyKitchenAccess, getRecipes);
 router.post('/recipes/:kitchenId/:recipeId/shopping', verifyKitchenAccess, addMissingIngredients);
 router.post('/recipes/:kitchenId/:recipeId/cook', verifyKitchenAccess, cookRecipe);

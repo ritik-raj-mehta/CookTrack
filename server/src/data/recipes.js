@@ -61,4 +61,34 @@ export const recipes = [
     ingredients: [{ id: 'cucumber', quantity: 250 }, { id: 'yogurt', quantity: 250 }, { id: 'tomato', quantity: 150 }, { id: 'salt', quantity: 2 }],
     steps: ['Wash and finely dice the cucumber and tomatoes.', 'Stir the yogurt until smooth and season with the salt.', 'Fold in the vegetables and divide between bowls. Serve straight away.'],
   },
+  {
+    id: 'tomato-onion-omelette', name: 'Tomato onion omelette', subtitle: 'A bright, satisfying start to the day.', minutes: 15, servings: 2, kind: 'skillet', tag: 'With eggs',
+    ingredients: [{ id: 'egg', quantity: 4 }, { id: 'tomato', quantity: 100 }, { id: 'onion', quantity: 60 }, { id: 'oil', quantity: 10 }, { id: 'salt', quantity: 2 }],
+    steps: ['Finely dice the onion and tomatoes. Beat the eggs with salt.', 'Warm the oil in a nonstick pan. Soften the onion and tomatoes.', 'Pour in the eggs, lower the heat, and cook until set throughout. Fold and serve.'],
+  },
+  {
+    id: 'garlicky-greens-pasta', name: 'Garlicky greens pasta', subtitle: 'Five simple ingredients, one generous bowl.', minutes: 20, servings: 2, kind: 'pasta', tag: 'Vegetarian',
+    ingredients: [{ id: 'pasta', quantity: 180 }, { id: 'spinach', quantity: 150 }, { id: 'garlic', quantity: 15 }, { id: 'oil', quantity: 20 }, { id: 'salt', quantity: 3 }],
+    steps: ['Cook the pasta in water according to the packet instructions. Reserve some cooking water.', 'Slice the garlic and gently warm it in the oil. Add washed spinach and salt, cooking until wilted.', 'Toss with the drained pasta and enough reserved water to lightly coat.'],
+  },
+  {
+    id: 'savoury-tomato-oats', name: 'Savoury tomato oats', subtitle: 'A cosy breakfast with a savoury side.', minutes: 15, servings: 2, kind: 'oats', tag: 'Vegetarian',
+    ingredients: [{ id: 'oats', quantity: 100 }, { id: 'tomato', quantity: 150 }, { id: 'onion', quantity: 60 }, { id: 'oil', quantity: 10 }, { id: 'salt', quantity: 2 }],
+    steps: ['Chop the onion and tomatoes. Warm the oil in a saucepan and soften the onion.', 'Add tomatoes and salt. Stir until softened, then add the oats.', 'Add water gradually and simmer, stirring, until the oats are tender. Follow packet guidance for cooking time.'],
+  },
+  {
+    id: 'paneer-spinach-pan', name: 'Paneer spinach pan', subtitle: 'Golden paneer and greens for an easy dinner.', minutes: 20, servings: 2, kind: 'paneer', tag: 'Vegetarian',
+    ingredients: [{ id: 'paneer', quantity: 250 }, { id: 'spinach', quantity: 200 }, { id: 'garlic', quantity: 10 }, { id: 'oil', quantity: 15 }, { id: 'salt', quantity: 3 }],
+    steps: ['Cube the paneer and wash the spinach. Finely chop the garlic.', 'Warm the oil and lightly brown the paneer. Add garlic and cook briefly.', 'Fold in spinach and salt. Cover briefly until wilted and everything is hot.'],
+  },
+  {
+    id: 'warm-potato-yogurt-bowl', name: 'Warm potato yogurt bowl', subtitle: 'Creamy, fresh, and full of simple comfort.', minutes: 25, servings: 2, kind: 'salad', tag: 'Vegetarian',
+    ingredients: [{ id: 'potato', quantity: 400 }, { id: 'yogurt', quantity: 150 }, { id: 'cucumber', quantity: 150 }, { id: 'salt', quantity: 2 }],
+    steps: ['Wash and cube the potatoes. Simmer in water until tender, then drain and let cool slightly.', 'Dice the washed cucumber and stir it into the yogurt with salt.', 'Divide the warm potatoes between bowls and spoon over the cucumber yogurt.'],
+  },
+  {
+    id: 'chickpea-cucumber-salad', name: 'Chickpea cucumber salad', subtitle: 'Crunchy vegetables meet a hearty pantry staple.', minutes: 10, servings: 2, kind: 'chickpea', tag: 'Vegetarian',
+    ingredients: [{ id: 'chickpea', quantity: 300 }, { id: 'cucumber', quantity: 200 }, { id: 'tomato', quantity: 150 }, { id: 'oil', quantity: 10 }, { id: 'salt', quantity: 2 }],
+    steps: ['Use already cooked or canned chickpeas. Drain and rinse them.', 'Wash and dice the cucumber and tomatoes.', 'Toss the vegetables and chickpeas with oil and salt. Divide between bowls and serve.'],
+  },
 ];
