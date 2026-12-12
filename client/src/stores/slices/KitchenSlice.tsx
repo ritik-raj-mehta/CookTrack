@@ -393,6 +393,17 @@ export const kitchenSlice = createSlice({
   name: "kitchen",
   initialState,
   reducers: {
+    applyRecipeConsumption: (state, action: { payload: ItemsTypes[] }) => {
+      const updated = new Map(action.payload.map(item => [item._id, item]));
+      state.kitchenItems = state.kitchenItems.map(item => updated.get(item._id) || item);
+      if (state.kitchenData?.kitchenItemIds) state.kitchenData.kitchenItemIds = state.kitchenData.kitchenItemIds.map(item => ({ ...item, ...updated.get(item._id) }));
+      state.analyticsData = null;
+    },
+    mergeRecipeShopping: (state, action: { payload: ShoppingItem[] }) => {
+      const updated = new Map(state.shoppingItems.map(item => [item._id, item]));
+      for (const item of action.payload) updated.set(item._id, item);
+      state.shoppingItems = [...updated.values()];
+    },
     clearKitchenMessage: (state) => {
       state.message = null;
     },
@@ -690,6 +701,6 @@ export const kitchenSlice = createSlice({
   },
 });
 
-export const { clearKitchenMessage, clearKitchenError, resetKitchenState } = kitchenSlice.actions;
+export const { clearKitchenMessage, clearKitchenError, resetKitchenState, applyRecipeConsumption, mergeRecipeShopping } = kitchenSlice.actions;
 
 export default kitchenSlice.reducer;

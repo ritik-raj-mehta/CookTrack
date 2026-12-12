@@ -3,6 +3,7 @@ import Kitchen from '../models/Kitchen.js';
 import KitchenItem from '../models/KitchenItem.js';
 import ShoppingItem from '../models/ShoppingItem.js';
 import ItemLog from '../models/ItemLog.js';
+import CookingSession from '../models/CookingSession.js';
 import Otp from '../models/Otp.js';
 import PlatformSetting from '../models/PlatformSetting.js';
 
@@ -270,6 +271,7 @@ export const deleteKitchenAsSuperAdmin = async (req, res) => {
       KitchenItem.deleteMany({ kitchenId }),
       ShoppingItem.deleteMany({ kitchenId }),
       ItemLog.deleteMany({ kitchenId }),
+      CookingSession.deleteMany({ kitchenId }),
       User.updateMany({ kitchenId }, { $set: { kitchenId: '', role: 'User' } }),
       Kitchen.deleteOne({ _id: kitchen._id }),
     ]);

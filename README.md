@@ -4,7 +4,27 @@ CookTrack is a modern, collaborative kitchen inventory, pantry tracking, and gro
 
 It empowers households, shared apartments, and culinary teams to manage inventory in real time, track expiration dates, eliminate food waste, and coordinate grocery shopping collaboratively.
 
-### Latest release: Eat First & refill routines
+### Latest release: What can I cook?
+
+- New `/recipes` page with eight original everyday recipes, pantry match percentages, ready/almost-ready filters, ingredient search, cooking-time filters, expiry-first sorting, and 1–12 servings. It is available from the sidebar, mobile Cook tab, and Eat First shelf.
+- Matching uses explicit ingredient aliases, scaled quantities, and compatible units. It combines pantry entries, allocates the earliest expiry first, excludes expired/invalid dates, and includes undated stock. It does not guess conversions from cups or pieces to weight, or treat similarly named products as interchangeable.
+- **Add missing to list** accounts for compatible quantities already pending on the shopping list. Repeating the action covers the shortage rather than repeatedly increasing quantities.
+- **I cooked this** shows the proposed deductions for confirmation. The server rechecks quantities and records all stock changes, usage logs, and a `CookingSession` together in a transaction. A UUID request ID prevents retries from deducting twice. Finished entries retain their refill settings.
+- Transactional cooking and recipe shopping require MongoDB Atlas or another replica-set deployment. Recipe reads also work on standalone MongoDB. Existing connection settings are unchanged; no AI/API key is required.
+
+Authenticated kitchen-scoped endpoints:
+
+| Method | Route | Input |
+|---|---|---|
+| GET | `/api/kitchen/recipes/:kitchenId` | Query: `servings`, `timeZone` |
+| POST | `/api/kitchen/recipes/:kitchenId/:recipeId/shopping` | `{ servings, timeZone }` |
+| POST | `/api/kitchen/recipes/:kitchenId/:recipeId/cook` | `{ servings, timeZone, requestId }` (UUID v4) |
+
+`npm run test:integration --prefix server` starts a disposable real MongoDB replica set and exercises the HTTP routes. It never reads `.env`, accepts a project database URI, or writes to application data. The first run downloads a MongoDB test binary. Tests cover persistence, concurrent stock updates, permissions, meal transactions, duplicate retries, shopping deduplication, and rollback after a failed activity write.
+
+For browser testing with real API requests, run `npm run preview:integration --prefix server` plus the client dev server on port 5176, then open `http://127.0.0.1:5176/tests/live.html`. This uses a separate disposable database with sample records. Stop the preview process to discard those records. The test session endpoint and transport override exist only in these development fixtures; neither is imported by the production entry points.
+
+### Previous release: Eat First & refill routines
 
 - The Kitchen Hub now includes an expiry-sorted **Eat First** shelf, a separate **Past expiry** view, loading/error/empty states, and direct usage actions.
 - Personal **in-app expiry reminders** can be enabled or disabled with a 1, 3, 7, or 14-day window. Preferences persist on the user account. This release does not send scheduled email or push notifications.
@@ -16,7 +36,7 @@ It empowers households, shared apartments, and culinary teams to manage inventor
 
 New API routes: authenticated `GET /api/auth/expiry-reminders` and `PUT /api/auth/expiry-reminders` with `{ "enabled": true, "daysAhead": 3 }`. Usage accepts an optional `unit` alongside `quantityUsed`.
 
-Run validation with `npm test --prefix server`, `npm test --prefix client`, `npm run lint --prefix client`, and `npm run build --prefix client`. Client tests use Node 22's type stripping. Server tests mock database calls; they do not replace MongoDB integration testing.
+Run validation with `npm test --prefix server`, `npm test --prefix client`, `npm run lint --prefix client`, and `npm run build --prefix client`. Client tests use Node 22's type stripping. The separate integration command above uses real MongoDB; the unit suite also includes mocked controller tests.
 
 For isolated UI checks, run the client dev server and open `/tests/preview.html`. It uses sample records and mocked API responses, and is not included in the production build. Add `?empty=1` for empty states or `?page=/kitchenitems` for the pantry. The roadmap below also contains previously completed features; the source code and this release note describe current behavior.
 

@@ -42,6 +42,7 @@ const NavBar: React.FC = () => {
     "/additemstoshoppingcart": "4",
     "/kitchenmembers": "5",
     "/insights": "6",
+    "/recipes": "7",
   };
 
   const selectedKey = pathToKey[location.pathname] || "1";
@@ -68,10 +69,11 @@ const NavBar: React.FC = () => {
     { to: "/kitchenitems", icon: <FiCodesandbox className="text-xl" />, label: "Pantry" },
     { to: "/additemstokitchen", icon: <IoMdAdd className="text-2xl" />, label: "Restock", isAction: true },
     { to: "/additemstoshoppingcart", icon: <FaCartPlus className="text-xl" />, label: "Market" },
-    { to: "/insights", icon: <FiActivity className="text-xl" />, label: "Insights" },
+    { to: "/recipes", icon: <LuChefHat className="text-xl" />, label: "Cook" },
   ];
 
   const fullNavItems = [
+    { to: "/recipes", icon: <LuChefHat className="text-lg text-emerald-500" />, label: "What can I cook?" },
     { to: "/dashboard", icon: <FaHome className="text-lg text-emerald-500" />, label: "Kitchen Hub" },
     { to: "/kitchenitems", icon: <FiCodesandbox className="text-lg text-amber-500" />, label: "Pantry" },
     { to: "/additemstokitchen", icon: <IoMdAdd className="text-lg text-green-500" />, label: "Restock" },
@@ -155,6 +157,7 @@ const NavBar: React.FC = () => {
                   mode="inline"
                   selectedKeys={[selectedKey]}
                   items={[
+                    { key: "7", icon: <LuChefHat className="text-lg text-emerald-500" />, label: <NavLink to="/recipes">What can I cook?</NavLink> },
                     {
                       key: "1",
                       icon: <FaHome className="text-lg text-emerald-500" />,

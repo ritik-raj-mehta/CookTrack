@@ -56,6 +56,7 @@ export default function EatFirst({ items, loading, error: inventoryError, onRetr
           <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200"><FiSun />A little planning, less waste</span>
           <h2 id="eat-first-title" className="mt-3 font-serif text-3xl font-bold sm:text-4xl">Good food. Better timing.</h2>
           <p className="mt-2 text-sm leading-relaxed text-emerald-100/80">Your eat-first shelf. Give these ingredients a place in your next meal.</p>
+          <Link to="/recipes" className="mt-3 inline-flex min-h-11 items-center gap-2 text-xs font-bold text-emerald-200 hover:text-white">Find a meal for these ingredients<FiArrowRight /></Link>
         </div>
         <button onClick={() => { setDraft(preferences); setError(''); setSettingsOpen(true); }} disabled={!preferencesLoaded} className="flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-xs font-semibold transition hover:bg-white/20 disabled:opacity-50"><FiSettings />Reminder settings</button>
       </div>

@@ -26,6 +26,8 @@ const items = params.has('empty') ? [] : fixtureItems;
 const adapter: AxiosAdapter = async config => {
   let data: unknown = { isSuccess: true };
   const url = config.url || '';
+  // Recipe interactions are verified against the real disposable API in live.html.
+  if (url.includes('/recipes/')) return { data: { isSuccess: true, data: [] }, status: 200, statusText: 'OK', headers: {}, config };
   if (url.includes('/auth/me')) data = { email: 'preview@example.test', username: 'Alex', role: 'KitchenAdmin', kitchenId: 'DEMO01', userId: 'preview-member' };
   else if (url.includes('/expiry-reminders')) {
     if (config.method === 'put') preferences = JSON.parse(config.data);

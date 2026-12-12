@@ -1,11 +1,15 @@
 import express from 'express';
 import kitchenCtrl from '../controllers/kitchenController.js';
 import { authMiddleware, verifyKitchenAccess } from '../middleware/auth.js';
+import { getRecipes, addMissingIngredients, cookRecipe } from '../controllers/recipeController.js';
 
 const router = express.Router();
 
 // Apply authMiddleware globally to all kitchen routes
 router.use(authMiddleware);
+router.get('/recipes/:kitchenId', verifyKitchenAccess, getRecipes);
+router.post('/recipes/:kitchenId/:recipeId/shopping', verifyKitchenAccess, addMissingIngredients);
+router.post('/recipes/:kitchenId/:recipeId/cook', verifyKitchenAccess, cookRecipe);
 
 // Apply verifyKitchenAccess to ensure cross-kitchen authorization
 router.get('/kitchen/:kitchenId/:Id', verifyKitchenAccess, kitchenCtrl.getKitchen);

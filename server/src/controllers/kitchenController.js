@@ -5,6 +5,7 @@ import KitchenItem from '../models/KitchenItem.js';
 import ShoppingItem from '../models/ShoppingItem.js';
 import User from '../models/User.js';
 import ItemLog from '../models/ItemLog.js';
+import CookingSession from '../models/CookingSession.js';
 
 const normalizePhone = (str) => {
   if (!str) return '';
@@ -571,6 +572,7 @@ const leaveKitchen = async (req, res) => {
       // If no members left in the kitchen, delete the kitchen and its items
       const remainingUsers = await User.countDocuments({ kitchenId });
       if (remainingUsers <= 1) {
+        await CookingSession.deleteMany({ kitchenId });
         await KitchenItem.deleteMany({ kitchenId });
         await ShoppingItem.deleteMany({ kitchenId });
         await Kitchen.findOneAndDelete({ kitchenId });
@@ -636,6 +638,8 @@ const deleteWholeKitchen = async (req, res) => {
         message: verification.message
       });
     }
+
+    await CookingSession.deleteMany({ kitchenId });
 
     // 1. Delete all items in kitchen
     await KitchenItem.deleteMany({ kitchenId });
